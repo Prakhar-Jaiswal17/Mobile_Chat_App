@@ -1,0 +1,109 @@
+[
+  {
+    "id": "maya-chen",
+    "name": "Maya Chen",
+    "handle": "maya.chen",
+    "avatarColor": "#D9B8A8",
+    "initials": "MC",
+    "online": true,
+    "lastSeen": "Active now",
+    "pinned": true,
+    "unread": 2,
+    "time": "9:41 AM",
+    "preview": "That little café you found is perfect ☕",
+    "messages": [
+      { "id": "m1", "from": "them", "text": "Morning! Are we still on for coffee this weekend?", "time": "9:28 AM" },
+      { "id": "m2", "from": "me", "text": "Absolutely. I found a little place near the park that looks lovely.", "time": "9:34 AM", "read": true },
+      { "id": "m3", "from": "them", "text": "That little café you found is perfect ☕", "time": "9:41 AM" }
+    ]
+  },
+  {
+    "id": "leo-martin",
+    "name": "Leo Martin",
+    "handle": "leomartin",
+    "avatarColor": "#B9C4A6",
+    "initials": "LM",
+    "online": true,
+    "lastSeen": "Active now",
+    "pinned": false,
+    "unread": 0,
+    "time": "9:18 AM",
+    "preview": "Sent you the playlist 🎧",
+    "messages": [
+      { "id": "l1", "from": "them", "text": "You need some new music for that road trip.", "time": "9:02 AM" },
+      { "id": "l2", "from": "me", "text": "You know me too well. Send your best picks!", "time": "9:12 AM", "read": true },
+      { "id": "l3", "from": "them", "text": "Sent you the playlist 🎧", "time": "9:18 AM" }
+    ]
+  },
+  {
+    "id": "the-sunday-club",
+    "name": "The Sunday Club",
+    "handle": "group",
+    "avatarColor": "#E6C994",
+    "initials": "SC",
+    "online": false,
+    "lastSeen": "3 members",
+    "pinned": true,
+    "unread": 3,
+    "time": "8:56 AM",
+    "preview": "Noah: I’ll bring the board games!",
+    "messages": [
+      { "id": "s1", "from": "them", "sender": "Ivy", "text": "Sunday picnic at the lake?", "time": "8:40 AM" },
+      { "id": "s2", "from": "me", "text": "Count me in! I’ll bring snacks.", "time": "8:48 AM", "read": true },
+      { "id": "s3", "from": "them", "sender": "Noah", "text": "I’ll bring the board games!", "time": "8:56 AM" }
+    ]
+  },
+  {
+    "id": "sophia-reed",
+    "name": "Sophia Reed",
+    "handle": "sophia.r",
+    "avatarColor": "#C6B5D7",
+    "initials": "SR",
+    "online": false,
+    "lastSeen": "Last seen 8:32 AM",
+    "pinned": false,
+    "unread": 0,
+    "time": "Yesterday",
+    "preview": "This made me think of you ✨",
+    "messages": [
+      { "id": "r1", "from": "them", "text": "I finally started that pottery class!", "time": "Yesterday" },
+      { "id": "r2", "from": "me", "text": "How is it? I’ve been wanting to try one.", "time": "Yesterday", "read": true },
+      { "id": "r3", "from": "them", "text": "This made me think of you ✨", "time": "Yesterday" }
+    ]
+  },
+  {
+    "id": "oliver-james",
+    "name": "Oliver James",
+    "handle": "oliverj",
+    "avatarColor": "#D0B39C",
+    "initials": "OJ",
+    "online": false,
+    "lastSeen": "Last seen yesterday",
+    "pinned": false,
+    "unread": 0,
+    "time": "Yesterday",
+    "preview": "Thanks again for your help!",
+    "messages": [
+      { "id": "o1", "from": "them", "text": "I got the new place!", "time": "Yesterday" },
+      { "id": "o2", "from": "me", "text": "Oliver, that’s amazing news. So happy for you!", "time": "Yesterday", "read": true },
+      { "id": "o3", "from": "them", "text": "Thanks again for your help!", "time": "Yesterday" }
+    ]
+  },
+  {
+    "id": "ava-williams",
+    "name": "Ava Williams",
+    "handle": "ava.w",
+    "avatarColor": "#D8A8A4",
+    "initials": "AW",
+    "online": true,
+    "lastSeen": "Active now",
+    "pinned": false,
+    "unread": 1,
+    "time": "Yesterday",
+    "preview": "Voice message · 0:18",
+    "messages": [
+      { "id": "a1", "from": "me", "text": "How was the concert last night?", "time": "Yesterday", "read": true },
+      { "id": "a2", "from": "them", "text": "Voice message · 0:18", "time": "Yesterday" }
+    ]
+  }
+]

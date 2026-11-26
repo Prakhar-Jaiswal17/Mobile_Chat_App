@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "ChatApp",
+    "slug": "chatapp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#F7F8F5"
+    },
+    "assetBundlePatterns": ["**/*"]
+  }
+}
