@@ -4,7 +4,7 @@ A small Expo and React Native chat UI prototype with local mock conversations.
 
 ## Run
 
-Install dependencies with `npm install`, then start Expo with `npm start`. Use `npm run ios`, `npm run android`, or `npm run web` to launch a target.
+Install dependencies with `npm install`, then start Expo with `npm start`. Use `npm run ios` to launch the iOS Simulator with a tunnel connection, or `npm run android` and `npm run web` to launch those targets. The tunnel avoids LAN IPs that the simulator cannot reach.
 
 ## Mock data
 
