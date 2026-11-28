@@ -2,9 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Avatar from '../components/Avatar';
 import ScreenHeader from '../components/ScreenHeader';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 function ContactRow({ contact, onPress }) {
+  const colors = useTheme();
+  const styles = makeStyles(colors);
   return (
     <View style={styles.contactRow}>
       <Avatar person={contact} size={52} online={contact.online} />
@@ -20,6 +22,8 @@ function ContactRow({ contact, onPress }) {
 }
 
 export default function ContactsScreen({ chats, onOpenChat }) {
+  const colors = useTheme();
+  const styles = makeStyles(colors);
   const [query, setQuery] = useState('');
   const contacts = useMemo(() => chats
     .filter((chat) => chat.handle !== 'group')
@@ -32,7 +36,7 @@ export default function ContactsScreen({ chats, onOpenChat }) {
       <ScreenHeader eyebrow={`${contacts.length} PEOPLE`} title="Contacts" />
       <View style={styles.searchBox}>
         <Text style={styles.searchIcon}>⌕</Text>
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search contacts" placeholderTextColor="#9BA19A" style={styles.searchInput} />
+        <TextInput value={query} onChangeText={setQuery} placeholder="Search contacts" placeholderTextColor={colors.inputPlaceholder} style={styles.searchInput} />
       </View>
       <View style={styles.summaryCard}>
         <View style={styles.summaryDot} />
@@ -50,15 +54,15 @@ export default function ContactsScreen({ chats, onOpenChat }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   searchBox: { marginHorizontal: 24, height: 50, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
-  searchIcon: { fontSize: 22, color: '#8B938C', marginRight: 10 },
+  searchIcon: { fontSize: 22, color: colors.muted, marginRight: 10 },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink, paddingVertical: 0 },
   summaryCard: { marginHorizontal: 24, marginTop: 18, marginBottom: 8, backgroundColor: colors.greenSoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center' },
-  summaryDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#78A784', marginRight: 9 },
+  summaryDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.online, marginRight: 9 },
   summaryText: { color: colors.green, fontSize: 12, fontWeight: '600' },
-  list: { paddingHorizontal: 24, paddingTop: 4, paddingBottom: 16, flexGrow: 1 },
+  list: { paddingHorizontal: 24, paddingTop: 4, paddingBottom: 112, flexGrow: 1 },
   contactRow: { minHeight: 76, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line, gap: 12 },
   contactInfo: { flex: 1 },
   contactName: { color: colors.ink, fontSize: 14, fontWeight: '700' },

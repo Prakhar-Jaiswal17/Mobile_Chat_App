@@ -1,17 +1,23 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Avatar from './Avatar';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
+
+const iconButtonStyle = StyleSheet.create({
+  button: { width: 38, height: 42, alignItems: 'center', justifyContent: 'center' },
+});
 
 function IconButton({ children, onPress, accessibilityLabel }) {
   return (
-    <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={styles.iconButton}>
+    <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={iconButtonStyle.button}>
       {children}
     </TouchableOpacity>
   );
 }
 
 export default function ChatThread({ chat, onBack, onSendMessage }) {
+  const colors = useTheme();
+  const styles = makeStyles(colors);
   const [draft, setDraft] = useState('');
   const send = () => {
     const message = draft.trim();
@@ -33,12 +39,16 @@ export default function ChatThread({ chat, onBack, onSendMessage }) {
         <IconButton accessibilityLabel="More conversation options"><Text style={styles.headerIcon}>•••</Text></IconButton>
       </View>
 
-      <ScrollView contentContainerStyle={styles.messageList} showsVerticalScrollIndicator={false}>
-        <Text style={styles.dayLabel}>TODAY</Text>
-        {chat.messages.map((message) => {
+      <FlatList
+        data={chat.messages}
+        keyExtractor={(message) => message.id}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.messageList}
+        ListHeaderComponent={<Text style={styles.dayLabel}>TODAY</Text>}
+        renderItem={({ item: message }) => {
           const mine = message.from === 'me';
           return (
-            <View key={message.id} style={[styles.messageRow, mine ? styles.messageRowMine : styles.messageRowTheirs]}>
+            <View style={[styles.messageRow, mine ? styles.messageRowMine : styles.messageRowTheirs]}>
               {!mine && <Avatar person={chat} size={28} />}
               <View style={[styles.messageContent, mine ? styles.messageContentMine : styles.messageContentTheirs]}>
                 {!!message.sender && <Text style={styles.senderName}>{message.sender}</Text>}
@@ -50,8 +60,8 @@ export default function ChatThread({ chat, onBack, onSendMessage }) {
               </View>
             </View>
           );
-        })}
-      </ScrollView>
+        }}
+      />
 
       <View style={styles.composerWrap}>
         <TouchableOpacity style={styles.attachButton} accessibilityLabel="Attach a file"><Text style={styles.attachPlus}>＋</Text></TouchableOpacity>
@@ -60,7 +70,7 @@ export default function ChatThread({ chat, onBack, onSendMessage }) {
             value={draft}
             onChangeText={setDraft}
             placeholder="Write a message..."
-            placeholderTextColor="#A5AAA4"
+            placeholderTextColor={colors.mutedSoft}
             style={styles.composerInput}
             multiline
             onSubmitEditing={send}
@@ -75,9 +85,8 @@ export default function ChatThread({ chat, onBack, onSendMessage }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   flex: { flex: 1 },
-  iconButton: { width: 38, height: 42, alignItems: 'center', justifyContent: 'center' },
   header: { height: 66, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, backgroundColor: colors.surface, borderBottomWidth: 1, borderColor: colors.line },
   backArrow: { fontSize: 38, color: colors.ink, lineHeight: 42, marginTop: -4 },
   title: { marginLeft: 10, flex: 1 },
@@ -85,17 +94,17 @@ const styles = StyleSheet.create({
   status: { color: colors.green, fontSize: 11, marginTop: 3 },
   headerIcon: { fontSize: 24, color: colors.ink, lineHeight: 30 },
   messageList: { paddingHorizontal: 16, paddingTop: 21, paddingBottom: 20, flexGrow: 1, justifyContent: 'flex-end' },
-  dayLabel: { color: '#A4AAA4', fontSize: 9, fontWeight: '700', letterSpacing: 1.3, textAlign: 'center', marginBottom: 23 },
+  dayLabel: { color: colors.mutedSoft, fontSize: 9, fontWeight: '700', letterSpacing: 1.3, textAlign: 'center', marginBottom: 23 },
   messageRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 15, gap: 8 },
   messageRowMine: { justifyContent: 'flex-end' },
   messageRowTheirs: { justifyContent: 'flex-start' },
   messageContent: { maxWidth: '78%', borderRadius: 17, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 8 },
-  messageContentMine: { backgroundColor: colors.green, borderBottomRightRadius: 5 },
+  messageContentMine: { backgroundColor: colors.messageMine, borderBottomRightRadius: 5 },
   messageContentTheirs: { backgroundColor: colors.surface, borderBottomLeftRadius: 5 },
   messageText: { color: colors.ink, fontSize: 14, lineHeight: 20 },
-  messageTextMine: { color: '#FFF' },
+  messageTextMine: { color: colors.messageMineText },
   messageMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 4 },
-  messageTime: { color: '#A3AAA3', fontSize: 9 },
+  messageTime: { color: colors.muted, fontSize: 9 },
   messageTimeMine: { color: 'rgba(255,255,255,0.65)' },
   readMark: { color: '#C6E0CE', fontSize: 10, fontWeight: '700' },
   senderName: { color: colors.green, fontSize: 10, fontWeight: '700', marginBottom: 3 },
@@ -107,6 +116,6 @@ const styles = StyleSheet.create({
   emojiButton: { marginLeft: 5, padding: 2 },
   emoji: { fontSize: 20 },
   sendButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.green },
-  sendButtonIdle: { backgroundColor: '#91A795' },
-  sendArrow: { color: '#FFF', fontSize: 23, lineHeight: 27, fontWeight: '500' },
+  sendButtonIdle: { backgroundColor: colors.green },
+  sendArrow: { color: colors.white, fontSize: 23, lineHeight: 27, fontWeight: '500' },
 });

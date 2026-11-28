@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Avatar from '../components/Avatar';
 import ChatRow from '../components/ChatRow';
 import ScreenHeader from '../components/ScreenHeader';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 const filters = ['All', 'Unread', 'Groups'];
 
 export default function ChatsScreen({ chats, onOpenChat, onNavigate }) {
+  const colors = useTheme();
+  const styles = makeStyles(colors);
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
   const online = chats.filter((chat) => chat.online);
@@ -25,21 +27,23 @@ export default function ChatsScreen({ chats, onOpenChat, onNavigate }) {
       <ScreenHeader title="Messages" action="＋" onAction={() => onNavigate('contacts')} />
       <View style={styles.searchBox}>
         <Text style={styles.searchIcon}>⌕</Text>
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search conversations" placeholderTextColor="#9BA19A" style={styles.searchInput} />
+        <TextInput value={query} onChangeText={setQuery} placeholder="Search conversations" placeholderTextColor={colors.inputPlaceholder} style={styles.searchInput} />
       </View>
-      <View style={styles.sectionHeading}>
+      <View style={[styles.sectionHeading, styles.onlineHeading]}>
         <Text style={styles.sectionTitle}>Online now</Text>
         <Text style={styles.onlineCount}>{online.length} active</Text>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storyRow}>
-        {online.map((chat) => (
-          <TouchableOpacity key={chat.id} onPress={() => onOpenChat(chat)} style={styles.storyItem}>
-            <View style={styles.storyRing}><Avatar person={chat} size={54} online /></View>
-            <Text style={styles.storyName} numberOfLines={1}>{chat.name.split(' ')[0]}</Text>
-          </TouchableOpacity>
-        ))}
-        {online.length === 0 && <Text style={styles.emptyText}>No one is online right now.</Text>}
-      </ScrollView>
+      <View style={styles.storyScroller}>
+        <View style={styles.storyRow}>
+          {online.map((chat) => (
+            <TouchableOpacity key={chat.id} onPress={() => onOpenChat(chat)} style={styles.storyItem}>
+              <View style={styles.storyRing}><Avatar person={chat} size={54} online /></View>
+              <Text style={styles.storyName} numberOfLines={1}>{chat.name.split(' ')[0]}</Text>
+            </TouchableOpacity>
+          ))}
+          {online.length === 0 && <Text style={styles.emptyText}>No one is online right now.</Text>}
+        </View>
+      </View>
       <View style={styles.inboxHeading}>
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>All messages</Text>
@@ -55,6 +59,7 @@ export default function ChatsScreen({ chats, onOpenChat, onNavigate }) {
         ))}
       </View>
       <FlatList
+        style={styles.chatListViewport}
         data={orderedChats}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
@@ -66,28 +71,31 @@ export default function ChatsScreen({ chats, onOpenChat, onNavigate }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   searchBox: { marginHorizontal: 24, height: 50, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
-  searchIcon: { fontSize: 22, color: '#8B938C', marginRight: 10 },
+  searchIcon: { fontSize: 22, color: colors.muted, marginRight: 10 },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink, paddingVertical: 0 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  onlineHeading: { marginHorizontal: 24, marginTop: 18, justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.ink, letterSpacing: -0.2 },
   onlineCount: { color: colors.muted, fontSize: 11 },
-  storyRow: { paddingHorizontal: 20, gap: 15, paddingTop: 12, paddingBottom: 15, minHeight: 99 },
+  storyScroller: { height: 98, flexGrow: 0, flexShrink: 0, overflow: 'hidden' },
+  storyRow: { flexDirection: 'row', paddingHorizontal: 20, gap: 15, paddingTop: 8, alignItems: 'flex-start' },
   storyItem: { alignItems: 'center', width: 62 },
-  storyRing: { padding: 3, borderRadius: 32, borderWidth: 1.5, borderColor: '#91AA98' },
-  storyName: { fontSize: 11, color: '#646D65', marginTop: 7, fontWeight: '500' },
+  storyRing: { padding: 3, borderRadius: 32, borderWidth: 1.5, borderColor: colors.border },
+  storyName: { fontSize: 11, color: colors.mutedStrong, marginTop: 7, fontWeight: '500' },
   inboxHeading: { marginHorizontal: 24, marginTop: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  countPill: { backgroundColor: '#E7EDE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9 },
+  countPill: { backgroundColor: colors.badgeSurface, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9 },
   countText: { fontSize: 10, color: colors.green, fontWeight: '700' },
   tabs: { flexDirection: 'row', marginHorizontal: 24, marginTop: 12, marginBottom: 4, gap: 8 },
   tab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 12, flexDirection: 'row', gap: 6, alignItems: 'center' },
   tabActive: { backgroundColor: colors.greenSoft },
-  tabText: { fontSize: 12, color: '#8C958D', fontWeight: '600' },
+  tabText: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   tabTextActive: { color: colors.green },
   unreadDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#D28A72' },
-  chatList: { paddingHorizontal: 24, paddingTop: 3, paddingBottom: 8, flexGrow: 1 },
+  chatListViewport: { flex: 1 },
+  chatList: { paddingHorizontal: 24, paddingTop: 3, paddingBottom: 112 },
   emptyText: { color: colors.muted, fontSize: 12, paddingHorizontal: 8, paddingTop: 15 },
   emptyList: { textAlign: 'center', color: colors.muted, marginTop: 30 },
 });

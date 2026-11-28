@@ -1,8 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
-export default function ScreenHeader({ eyebrow, title, action, onAction }) {
+export default function ScreenHeader({ eyebrow, title, action, onAction, actionLabel }) {
+  const colors = useTheme();
+  const styles = makeStyles(colors);
   return (
     <View style={styles.header}>
       <View>
@@ -10,7 +12,7 @@ export default function ScreenHeader({ eyebrow, title, action, onAction }) {
         <Text style={styles.title}>{title}<Text style={styles.dot}>.</Text></Text>
       </View>
       {action ? (
-        <TouchableOpacity onPress={onAction} style={styles.action} accessibilityRole="button">
+        <TouchableOpacity onPress={onAction} style={styles.action} accessibilityRole="button" accessibilityLabel={actionLabel || action}>
           <Text style={styles.actionText}>{action}</Text>
         </TouchableOpacity>
       ) : null}
@@ -18,11 +20,11 @@ export default function ScreenHeader({ eyebrow, title, action, onAction }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   header: { paddingHorizontal: 24, paddingTop: 17, paddingBottom: 18, minHeight: 88, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eyebrow: { fontSize: 10, letterSpacing: 1.5, color: '#A0A69F', fontWeight: '700', marginBottom: 6 },
+  eyebrow: { fontSize: 10, letterSpacing: 1.5, color: colors.mutedSoft, fontWeight: '700', marginBottom: 6 },
   title: { color: colors.ink, fontWeight: '700', fontSize: 31, letterSpacing: -1 },
   dot: { color: colors.green },
   action: { width: 42, height: 42, borderRadius: 15, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
-  actionText: { color: '#FFF', fontSize: 26, lineHeight: 29, fontWeight: '300' },
+  actionText: { color: colors.white, fontSize: 26, lineHeight: 29, fontWeight: '300' },
 });
