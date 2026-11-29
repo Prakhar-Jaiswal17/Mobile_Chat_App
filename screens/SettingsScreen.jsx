@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import Constants from 'expo-constants';
 import ScreenHeader from '../components/ScreenHeader';
 import ThemedDialog from '../components/ThemedDialog';
 import { useTheme } from '../theme';
@@ -50,6 +51,7 @@ export default function SettingsScreen({ profile, preferences, themeMode, onTogg
   const [dialog, setDialog] = useState(null);
   const showInfo = (title, message) => setDialog({ title, message, icon: '✳' });
   const initials = profile.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+  const appVersion = Constants.expoConfig?.version || '1.0.1';
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -98,7 +100,7 @@ export default function SettingsScreen({ profile, preferences, themeMode, onTogg
             <Text style={styles.accountTitle}>App version</Text>
             <Text style={styles.accountDetail}>ChatApp for mobile</Text>
           </View>
-          <Text style={styles.versionText}>1.0.0</Text>
+          <Text style={styles.versionText}>{appVersion}</Text>
         </View>
       </View>
       <Text style={styles.footer}>ChatApp · Made for good conversations</Text>

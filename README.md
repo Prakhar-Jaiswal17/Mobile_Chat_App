@@ -1,46 +1,106 @@
 # ChatApp
 
-An Expo messaging app with Firebase Authentication, Firestore chat and contacts, QR-based contact adding, and Expo push notifications.
+ChatApp is an Expo and React Native messaging app. It uses Firebase Authentication for email/password accounts and Cloud Firestore for profiles, contacts, and one-to-one conversations. Current app version: **1.0.1**.
 
-## Firebase setup
+## What the app supports
 
-1. In Firebase Console, enable **Authentication → Sign-in method → Email/Password**.
-2. Create a **Cloud Firestore** database in the same project as this app.
-3. Register a **Web app** in Firebase Console (**Project settings → General → Your apps → Add app → Web**). Copy its Firebase config values into the `EXPO_PUBLIC_FIREBASE_*` fields in your local `.env` file. The Firebase JS SDK needs the Web app's `appId`; `google-services.json` is the separate Android FCM configuration.
-4. Add those same six `EXPO_PUBLIC_FIREBASE_*` values to the **preview** and **production** environments in the Expo project's Environment variables page. These values identify the Firebase app and are not the service-account private key.
-5. Confirm that the Android Firebase app uses package `com.chatapp.messenger` and that its `google-services.json` is in the project root.
-6. Install the Firebase CLI and sign in:
+- Create an account or sign in with email and password.
+- Choose a unique username and edit the profile, including the display name, bio, and location.
+- Share a personal QR code and scan another ChatApp user's code to add them as a contact.
+- Send and receive live one-to-one messages over Firestore.
+- See unread message counts in the conversation list and clear them by opening a conversation.
+- Choose light or dark appearance and enable a sound for incoming messages while a conversation is open.
+- Use the Home, Chats, Contacts, Profile, and Settings screens.
 
-   ```bash
-   npm install -g firebase-tools
-   firebase login
+Group conversations are not connected to live message delivery yet. The Groups filter is present in the Chats screen, but the current messaging flow supports direct chats.
+
+## Requirements
+
+- Node.js 22 or newer (see the `engines` field in `package.json`).
+- A Firebase project with Authentication and Cloud Firestore enabled.
+- An Expo account and EAS CLI for cloud builds and over-the-air updates.
+
+## Configure Firebase
+
+1. In Firebase Console, enable **Authentication → Sign-in method → Email/Password** and create a **Cloud Firestore** database.
+2. Register a Firebase **Web app** in **Project settings → General → Your apps**.
+3. Copy the Web app configuration into a root `.env` file. Use `.env.example` as the template:
+
+   ```dotenv
+   EXPO_PUBLIC_FIREBASE_API_KEY=your-web-app-api-key
+   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+   EXPO_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
+   EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=your-project.firebasestorage.app
+   EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
+   EXPO_PUBLIC_FIREBASE_APP_ID=your-web-app-id
    ```
 
-7. Deploy the included Firestore access rules and the push-notification function:
+   These are Firebase client configuration values. Do not put a Firebase service-account private key in `.env` or app code.
+
+4. Deploy the Firestore security rules from the project root:
 
    ```bash
-   firebase deploy --only firestore:rules,functions
+   npx firebase-tools login
+   npx firebase-tools deploy --only firestore:rules
    ```
 
-   Cloud Functions deployment may require enabling billing for the Firebase project. The Functions runtime sends an Expo push notification when a new Firestore chat message is created.
+   `.firebaserc` points the Firebase CLI at the `chatapp-30759` project. Confirm that is the intended project before deploying.
 
-8. Build and install a new app build after Firebase is configured:
+5. For Android, register the app in Firebase with package ID `com.chatapp.messenger` and keep its `google-services.json` at the project root. It is referenced by `app.json`.
+6. Add the six `EXPO_PUBLIC_FIREBASE_*` values to the Expo project's `preview` and `production` environment variable sets. They are read during EAS builds and updates.
 
-   ```bash
-   eas build --platform android --profile preview
-   ```
-
-Firebase Authentication stores sign-in credentials. Firestore stores profile records, unique username reservations, contacts, conversation messages, and device push tokens. The app uses the authenticated Firebase user ID as the account identity; usernames are only public handles. Firestore rules restrict profile, contact, conversation, and message access.
-
-## Local development
+## Run locally
 
 ```bash
-npm install
+npm ci
 npm start
 ```
 
-The app connects directly to Firebase for authentication, contact sync, and live conversation updates. It no longer needs the local Node chat server for those features. The legacy `backend/` server remains for local prototype reference only.
+Scan the Expo QR code with a development build or Expo Go where the installed native modules are supported. Authentication, contact sync, and direct messages connect to Firebase; the local Node server is not required for those features. `npm run server` starts the legacy prototype server in `backend/`.
 
-## Push notifications
+## Build and distribute
 
-The app registers Expo push tokens in each signed-in user's Firestore profile. The deployed Cloud Function forwards incoming-message notifications through Expo Push Service. Android builds also require the FCM V1 service-account credential configured in EAS and the matching `google-services.json`. Keep `chatApp-Firebase.json` (the service-account private key) out of source control.
+The EAS profiles are defined in `eas.json`:
+
+```bash
+# Internal Android preview build (APK)
+eas build --platform android --profile preview
+
+# Android store build (AAB by default)
+eas build --platform android --profile production
+```
+
+The app uses `runtimeVersion` policy `appVersion`. A new build is needed when native dependencies, native permissions/configuration, or the app version/runtime changes. Install the preview build on each test device before publishing preview OTA updates.
+
+## Over-the-air updates
+
+EAS Update is configured with separate `preview`, `production`, and `development` channels. Publish JavaScript, styling, or bundled asset changes to the channel used by the installed app:
+
+```bash
+eas update --channel preview --message "Describe the change" --environment preview
+eas update --channel production --message "Describe the change" --environment production
+```
+
+The app must have been built with EAS Update enabled and must match both the update channel and runtime version. Native-code or app-version changes require a new build. Preview updates do not go to production-channel installs.
+
+## Push notifications and free Firebase usage
+
+The app can register Expo push tokens, and `functions/index.js` contains a Firestore-triggered function that forwards new-message alerts through Expo Push Service. Deploying Cloud Functions requires the Firebase **Blaze** plan (pay as you go), so function deployment is optional. On the Spark plan, Firebase Authentication, Firestore messaging, and unread counts can be used within their free quotas, but background push notifications will not be delivered by this function. In-chat sound applies to incoming messages while the conversation is open.
+
+If you choose to deploy the notification function, use the Firebase CLI from the project root:
+
+```bash
+npx firebase-tools deploy --only functions
+```
+
+Android push delivery also needs valid FCM V1 credentials configured in EAS and the matching `google-services.json`. Keep the service-account private-key file (named `chatApp-Firebase.json` in this workspace) private and out of source control.
+
+## Project structure
+
+- `App.jsx` — authentication state, navigation, chat subscriptions, unread state, and app settings.
+- `screens/` — Home, Chats, Contacts, Profile, Settings, and onboarding screens.
+- `components/` — chat thread, conversation rows, navigation, QR code, and shared UI.
+- `services/` — Firebase authentication, Firestore chat transport, and push-token registration.
+- `firestore.rules` — Firestore access controls.
+- `functions/` — optional message push-notification Cloud Function.
+- `backend/` — legacy local prototype server; not used by the Firebase chat flow.
