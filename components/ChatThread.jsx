@@ -34,7 +34,7 @@ export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 6 : 0}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
       <View style={styles.header}>
         <IconButton onPress={onBack} accessibilityLabel="Back to messages"><Text style={styles.backArrow}>‹</Text></IconButton>
         <Avatar person={chat} size={42} online={chat.online} />
@@ -47,10 +47,13 @@ export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus
       </View>
 
       <FlatList
+        style={styles.flex}
         data={chat.messages}
         keyExtractor={(message) => message.id}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.messageList}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         ListHeaderComponent={<Text style={styles.dayLabel}>TODAY</Text>}
         renderItem={({ item: message }) => {
           const mine = message.from === 'me';

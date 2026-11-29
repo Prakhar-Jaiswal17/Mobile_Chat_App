@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import chatData from './chats.json';
 import BottomNav from './components/BottomNav';
 import ChatThread from './components/ChatThread';
@@ -12,6 +13,7 @@ import OnboardingScreen from './screens/OnboardingScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import { fetchConversation, isChatServerConfigured, linkContact, sendWebhookMessage, subscribeToMessages } from './services/chatTransport';
+import { registerForPushNotifications } from './services/pushNotifications';
 import { ThemeContext, themes } from './theme';
 
 const initialPreferences = {
@@ -129,6 +131,8 @@ export default function App() {
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [isScanningContact, setIsScanningContact] = useState(false);
   const [realtimeStatus, setRealtimeStatus] = useState('disconnected');
+  const [pendingNotification, setPendingNotification] = useState(null);
+  const handledNotificationIds = useRef(new Set());
   const theme = themes[themeMode];
   const activeChat = chats.find((chat) => chat.id === activeChatId);
 
@@ -168,6 +172,23 @@ export default function App() {
     const subscription = BackHandler.addEventListener('hardwareBackPress', navigateBack);
     return () => subscription.remove();
   }, [activeChatId, isScanningContact, navigationStack, profileReturnSection, section]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const receiveResponse = (response) => {
+      const data = response?.notification?.request?.content?.data;
+      if (data?.type === 'chat-message' && typeof data.chatUsername === 'string') {
+        const notificationId = response.notification.request.identifier;
+        if (notificationId && handledNotificationIds.current.has(notificationId)) return;
+        if (notificationId) handledNotificationIds.current.add(notificationId);
+        setPendingNotification(data);
+        Notifications.clearLastNotificationResponseAsync().catch(() => {});
+      }
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(receiveResponse);
+    Notifications.getLastNotificationResponseAsync().then(receiveResponse).catch(() => {});
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -215,6 +236,13 @@ export default function App() {
   }, [settingsLoaded, accountReady, profile]);
 
   useEffect(() => {
+    if (!accountReady || !profile.username || !isChatServerConfigured) return;
+    registerForPushNotifications(profile.username).catch((error) => {
+      console.warn('Push notifications are not set up yet:', error.message);
+    });
+  }, [accountReady, profile.username]);
+
+  useEffect(() => {
     if (!settingsLoaded) return;
     AsyncStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(chats.filter((chat) => chat.isPersonalContact))).catch(() => {});
   }, [settingsLoaded, chats]);
@@ -248,6 +276,33 @@ export default function App() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [accountReady, activeChatId, profile.username]);
+
+  useEffect(() => {
+    if (!pendingNotification || !settingsLoaded || !accountReady) return;
+    const username = pendingNotification.chatUsername.toLowerCase();
+    if (!/^[a-z0-9._]{3,20}$/.test(username) || username === profile.username.toLowerCase()) {
+      setPendingNotification(null);
+      return;
+    }
+    let target = chats.find((chat) => chat.handle?.replace(/^@/, '').toLowerCase() === username);
+    if (!target) {
+      const contact = {
+        username,
+        name: pendingNotification.chatName || username,
+        avatarColor: pendingNotification.avatarColor || '#D9B8A8',
+      };
+      const withContact = mergeServerContacts(chats, [contact]);
+      target = withContact.find((chat) => chat.handle?.replace(/^@/, '').toLowerCase() === username);
+      setChats(withContact);
+    }
+    if (target.id !== activeChatId) {
+      setNavigationStack((stack) => [...stack, { section, activeChatId, profileReturnSection }]);
+      setSection('chats');
+      setActiveChatId(target.id);
+    }
+    setChats((items) => items.map((chat) => chat.id === target.id ? { ...chat, unread: 0 } : chat));
+    setPendingNotification(null);
+  }, [pendingNotification, settingsLoaded, accountReady, chats, profile.username, activeChatId, section, profileReturnSection]);
 
   const openChat = (chat) => {
     setNavigationStack((stack) => [...stack, { section, activeChatId, profileReturnSection }]);

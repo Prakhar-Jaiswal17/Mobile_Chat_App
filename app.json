@@ -5,6 +5,14 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.prakharjaiswal.chatapp",
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -17,11 +25,24 @@
         }
       ],
       [
+        "expo-notifications",
+        {
+          "color": "#527B64",
+          "defaultChannel": "chat-messages"
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#F7F8F5"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e391d755-ab63-41e2-a7ad-021dd01d28e1"
+      }
+    },
+    "owner": "prakhar_jaiswal"
   }
 }

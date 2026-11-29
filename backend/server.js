@@ -7,10 +7,12 @@ const WebSocket = require('ws');
 const port = Number(process.env.PORT || 3001);
 const dataPath = path.join(__dirname, 'data', 'messages.json');
 const contactsPath = path.join(__dirname, 'data', 'contacts.json');
+const pushTokensPath = path.join(__dirname, 'data', 'push-tokens.json');
 const userIdPattern = /^[a-z0-9._]{3,20}$/;
 const clients = new Map();
 let writeQueue = Promise.resolve();
 let contactsWriteQueue = Promise.resolve();
+let pushTokensWriteQueue = Promise.resolve();
 
 async function readMessages() {
   try {
@@ -32,6 +34,30 @@ async function readContacts() {
     if (error.code === 'ENOENT') return {};
     throw error;
   }
+}
+
+async function readPushTokens() {
+  try {
+    const raw = await fs.readFile(pushTokensPath, 'utf8');
+    const tokens = JSON.parse(raw);
+    return tokens && typeof tokens === 'object' && !Array.isArray(tokens) ? tokens : {};
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+}
+
+function updatePushTokens(update) {
+  const write = pushTokensWriteQueue.then(async () => {
+    const tokens = await readPushTokens();
+    update(tokens);
+    await fs.mkdir(path.dirname(pushTokensPath), { recursive: true });
+    const temporaryPath = `${pushTokensPath}.tmp`;
+    await fs.writeFile(temporaryPath, JSON.stringify(tokens, null, 2));
+    await fs.rename(temporaryPath, pushTokensPath);
+  });
+  pushTokensWriteQueue = write.catch(() => {});
+  return write;
 }
 
 function storeContactPair(sender, recipient) {
@@ -96,6 +122,47 @@ function broadcast(userId, payload) {
   }
 }
 
+async function sendPushNotification(userId, message) {
+  try {
+    const tokensByUser = await readPushTokens();
+    const tokens = tokensByUser[userId] || [];
+    if (tokens.length === 0) return;
+    const notifications = tokens.map((token) => ({
+      to: token,
+      sound: 'default',
+      priority: 'high',
+      channelId: 'chat-messages',
+      title: message.senderName || message.senderId,
+      body: message.text.slice(0, 180),
+      data: {
+        type: 'chat-message',
+        chatUsername: message.senderId,
+        chatName: message.senderName || message.senderId,
+        avatarColor: message.senderAvatarColor,
+        messageId: message.id,
+      },
+    }));
+    const response = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(notifications),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(`Expo push service returned ${response.status}.`);
+    const tickets = Array.isArray(result.data) ? result.data : [result.data];
+    const invalidTokens = tickets.flatMap((ticket, index) => (
+      ticket?.status === 'error' && ticket.details?.error === 'DeviceNotRegistered' ? [tokens[index]] : []
+    ));
+    if (invalidTokens.length > 0) {
+      await updatePushTokens((stored) => {
+        stored[userId] = (stored[userId] || []).filter((token) => !invalidTokens.includes(token));
+      });
+    }
+  } catch (error) {
+    console.warn('Could not send a push notification:', error.message);
+  }
+}
+
 const server = http.createServer(async (request, response) => {
   if (request.method === 'OPTIONS') {
     sendJson(response, 204, {});
@@ -150,6 +217,7 @@ const server = http.createServer(async (request, response) => {
       await appendMessage(message);
       broadcast(senderId, { type: 'message:new', message });
       broadcast(recipientId, { type: 'message:new', message });
+      void sendPushNotification(recipientId, message);
       sendJson(response, 201, { message });
       return;
     }
@@ -171,6 +239,22 @@ const server = http.createServer(async (request, response) => {
       broadcast(senderId, { type: 'contact:new', contact: recipient });
       broadcast(recipientId, { type: 'contact:new', contact: sender });
       sendJson(response, 200, { contacts: { sender: contacts[senderId], recipient: contacts[recipientId] } });
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/webhooks/push-tokens') {
+      const body = await readBody(request);
+      const userId = typeof body.userId === 'string' ? body.userId.toLowerCase() : '';
+      const token = typeof body.token === 'string' ? body.token : '';
+      if (!userIdPattern.test(userId) || !/^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/.test(token)) {
+        sendJson(response, 400, { error: 'A valid username and Expo push token are required.' });
+        return;
+      }
+      await updatePushTokens((stored) => {
+        const existing = Array.isArray(stored[userId]) ? stored[userId] : [];
+        stored[userId] = [...existing.filter((item) => item !== token), token];
+      });
+      sendJson(response, 200, { ok: true });
       return;
     }
 

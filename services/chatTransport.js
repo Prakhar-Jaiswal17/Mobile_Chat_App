@@ -26,6 +26,17 @@ export async function linkContact({ senderId, senderName, senderAvatarColor, rec
   return result.contacts;
 }
 
+export async function savePushToken(userId, token) {
+  if (!serverUrl) throw new Error('Chat server is not configured.');
+  const response = await fetch(`${serverUrl}/webhooks/push-tokens`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, token }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Push token could not be saved.');
+}
+
 export async function fetchConversation(userId, withUserId) {
   if (!serverUrl) return [];
   const query = new URLSearchParams({ userId, with: withUserId });

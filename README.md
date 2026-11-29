@@ -20,4 +20,8 @@ Choose a URL based on where the apps run:
 
 The app sends messages to `POST /webhooks/messages`; the backend saves them and pushes them over WebSockets. It creates mutual contacts through `POST /webhooks/contacts` and restores them to users when they reconnect. Conversation history is available from `GET /conversations?userId=...&with=...`; live events use `/realtime?userId=...`.
 
+## Enable background push notifications
+
+Push notifications use Expo Push Service. This app is already linked to its EAS project; the project ID is in `app.json`. Cloudflare credentials are not used. Add Android FCM V1 and iOS APNs credentials to the EAS project with `npx eas-cli credentials`, then build and install the native app with `npx eas-cli build --platform all`. Expo Go is not sufficient for remote push on Android; use an EAS development or production build. The app requests notification permission, registers its Expo push token with the backend, and opens the sender’s chat when a notification is tapped. If you fork this repo into a different EAS project, run `npx eas-cli project:init` and use that project’s ID instead.
+
 This lightweight prototype identifies people by their QR username and does not authenticate accounts. Add account authentication before using the public server with real users. Group chat delivery is not connected yet.
