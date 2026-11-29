@@ -51,6 +51,7 @@ export default function App() {
   const [accountReady, setAccountReady] = useState(false);
   const [themeMode, setThemeMode] = useState('light');
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [isScanningContact, setIsScanningContact] = useState(false);
   const theme = themes[themeMode];
   const activeChat = chats.find((chat) => chat.id === activeChatId);
 
@@ -139,14 +140,10 @@ export default function App() {
       messages: [],
       isPersonalContact: true,
     };
-    setChats((current) => {
-      const existing = current.find((chat) => chat.handle?.toLowerCase() === contact.handle.toLowerCase());
-      if (existing) return current;
-      const next = [...current, contact];
-      const savedContacts = next.filter((chat) => chat.isPersonalContact);
-      AsyncStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(savedContacts)).catch(() => {});
-      return next;
-    });
+    const next = [...chats, contact];
+    setChats(next);
+    const savedContacts = next.filter((chat) => chat.isPersonalContact);
+    AsyncStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(savedContacts)).catch(() => {});
     return true;
   };
 
@@ -157,7 +154,7 @@ export default function App() {
 
   const renderSection = () => {
     if (section === 'chats') return <ChatsScreen chats={chats} onOpenChat={openChat} onNavigate={setSection} />;
-    if (section === 'contacts') return <ContactsScreen chats={chats} profile={profile} onAddContact={addContact} onOpenChat={openChat} />;
+    if (section === 'contacts') return <ContactsScreen chats={chats} profile={profile} onAddContact={addContact} onOpenChat={openChat} onScanningChange={setIsScanningContact} />;
     if (section === 'profile') {
       return <ProfileScreen profile={profile} onChange={setProfile} onBack={() => setSection(profileReturnSection)} />;
     }
@@ -187,7 +184,7 @@ export default function App() {
           ) : (
             <View style={styles.screen}>{renderSection()}</View>
           )}
-          {settingsLoaded && accountReady && !activeChat && section !== 'profile' && <BottomNav activeSection={section} onNavigate={setSection} />}
+          {settingsLoaded && accountReady && !activeChat && section !== 'profile' && !isScanningContact && <BottomNav activeSection={section} onNavigate={setSection} />}
         </View>
       </SafeAreaView>
     </ThemeContext.Provider>

@@ -11,6 +11,12 @@
     "plugins": [
       "expo-status-bar",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow ChatApp to use your camera to scan contact QR codes."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#F7F8F5"

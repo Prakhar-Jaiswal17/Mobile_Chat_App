@@ -22,7 +22,7 @@ function ContactRow({ contact, onPress }) {
   );
 }
 
-export default function ContactsScreen({ chats, profile, onAddContact, onOpenChat }) {
+export default function ContactsScreen({ chats, profile, onAddContact, onOpenChat, onScanningChange }) {
   const colors = useTheme();
   const styles = makeStyles(colors);
   const [query, setQuery] = useState('');
@@ -45,6 +45,12 @@ export default function ContactsScreen({ chats, profile, onAddContact, onOpenCha
       }
     }
     setScanning(true);
+    onScanningChange(true);
+  };
+
+  const closeScanner = () => {
+    setScanning(false);
+    onScanningChange(false);
   };
 
   const handleQrScan = ({ data }) => {
@@ -64,7 +70,7 @@ export default function ContactsScreen({ chats, profile, onAddContact, onOpenCha
       } else {
         Alert.alert('Contact added', `${name} is now in your contacts.`);
       }
-      setScanning(false);
+      closeScanner();
     } catch (error) {
       Alert.alert('QR code not recognized', error.message || 'Try scanning a ChatApp personal QR code.');
       setScanHandled(false);
@@ -76,7 +82,7 @@ export default function ContactsScreen({ chats, profile, onAddContact, onOpenCha
       <View style={styles.scannerScreen}>
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanHandled ? undefined : handleQrScan} />
         <View style={styles.scannerHeader}>
-          <TouchableOpacity onPress={() => setScanning(false)} style={styles.scannerBack} accessibilityRole="button" accessibilityLabel="Close QR scanner">
+          <TouchableOpacity onPress={closeScanner} style={styles.scannerBack} accessibilityRole="button" accessibilityLabel="Close QR scanner">
             <Text style={styles.scannerBackText}>‹</Text>
           </TouchableOpacity>
           <Text style={styles.scannerTitle}>Scan a contact QR</Text>
