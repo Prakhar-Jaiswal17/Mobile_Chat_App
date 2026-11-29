@@ -1,5 +1,4 @@
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -9,9 +8,11 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -74,6 +75,21 @@ export function subscribeToContacts(uid, onContacts, onError) {
   }, onError);
 }
 
+export function subscribeToUserConversations(uid, onConversations, onError) {
+  if (!uid) return () => {};
+  return onSnapshot(query(collection(db, 'conversations'), where('memberUids', 'array-contains', uid)), (snapshot) => {
+    onConversations(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+  }, onError);
+}
+
+export async function markConversationRead(uid, peerUid) {
+  if (!uid || !peerUid) return;
+  const conversationRef = doc(db, 'conversations', conversationId(uid, peerUid));
+  const snapshot = await getDoc(conversationRef);
+  if (!snapshot.exists()) return;
+  await updateDoc(conversationRef, { [`unreadByUid.${uid}`]: 0 });
+}
+
 export async function fetchConversation(uid, peerUid) {
   if (!uid || !peerUid) return [];
   const path = collection(db, 'conversations', conversationId(uid, peerUid), 'messages');
@@ -84,8 +100,13 @@ export async function fetchConversation(uid, peerUid) {
 export function subscribeToConversation(uid, peerUid, onMessage, onStatus) {
   if (!uid || !peerUid) return () => {};
   const path = collection(db, 'conversations', conversationId(uid, peerUid), 'messages');
+  let isInitialSnapshot = true;
   return onSnapshot(query(path, orderBy('createdAt', 'asc'), limit(300)), (snapshot) => {
     onStatus?.('connected');
+    if (isInitialSnapshot) {
+      isInitialSnapshot = false;
+      return;
+    }
     snapshot.docChanges().forEach((change) => {
       if (change.type === 'added') onMessage({ type: 'message:new', message: toAppMessage(change.doc) });
     });
@@ -97,7 +118,6 @@ export async function sendWebhookMessage({ senderUid, recipientUid, senderUserna
   const id = conversationId(senderUid, recipientUid);
   const conversationRef = doc(db, 'conversations', id);
   const members = [senderUid, recipientUid].sort();
-  await setDoc(conversationRef, { memberUids: members, updatedAt: serverTimestamp() }, { merge: true });
   const message = {
     senderUid,
     recipientUid,
@@ -108,13 +128,25 @@ export async function sendWebhookMessage({ senderUid, recipientUid, senderUserna
     text: text.trim().slice(0, 4000),
     createdAt: serverTimestamp(),
   };
-  const saved = await addDoc(collection(conversationRef, 'messages'), message);
-  await updateDoc(conversationRef, {
-    lastMessage: message.text,
-    lastMessageAt: serverTimestamp(),
-    lastMessageSenderUid: senderUid,
+  await setDoc(conversationRef, { memberUids: members }, { merge: true });
+  const messageRef = doc(collection(conversationRef, 'messages'));
+  await runTransaction(db, async (transaction) => {
+    const conversation = await transaction.get(conversationRef);
+    const data = conversation.exists() ? conversation.data() : {};
+    const unreadByUid = { ...(data.unreadByUid || {}) };
+    unreadByUid[recipientUid] = (Number(unreadByUid[recipientUid]) || 0) + 1;
+    unreadByUid[senderUid] = Number(unreadByUid[senderUid]) || 0;
+    transaction.set(conversationRef, {
+      memberUids: members,
+      updatedAt: serverTimestamp(),
+      lastMessage: message.text,
+      lastMessageAt: serverTimestamp(),
+      lastMessageSenderUid: senderUid,
+      unreadByUid,
+    }, { merge: true });
+    transaction.set(messageRef, message);
   });
-  return toAppMessage({ id: saved.id, data: () => ({ ...message, createdAt: { toDate: () => new Date() } }) });
+  return toAppMessage({ id: messageRef.id, data: () => ({ ...message, createdAt: { toDate: () => new Date() } }) });
 }
 
 export async function savePushToken(uid, token) {

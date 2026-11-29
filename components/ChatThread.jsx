@@ -34,7 +34,7 @@ export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
       <View style={styles.header}>
         <IconButton onPress={onBack} accessibilityLabel="Back to messages"><Text style={styles.backArrow}>‹</Text></IconButton>
         <Avatar person={chat} size={42} online={chat.online} />
@@ -122,14 +122,14 @@ const makeStyles = (colors) => StyleSheet.create({
   messageTimeMine: { color: 'rgba(255,255,255,0.65)' },
   readMark: { color: '#C6E0CE', fontSize: 10, fontWeight: '700' },
   senderName: { color: colors.green, fontSize: 10, fontWeight: '700', marginBottom: 3 },
-  composerWrap: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingTop: 10, paddingBottom: Platform.OS === 'ios' ? 12 : 10, backgroundColor: colors.background, borderTopWidth: 1, borderColor: colors.line },
+  composerWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 10 : 8, backgroundColor: colors.background, borderTopWidth: 1, borderColor: colors.line },
   attachButton: { width: 38, height: 42, alignItems: 'center', justifyContent: 'center' },
   attachPlus: { fontSize: 29, color: colors.green, fontWeight: '300' },
-  composer: { flex: 1, minHeight: 44, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13 },
-  composerInput: { flex: 1, color: colors.ink, fontSize: 13, maxHeight: 100, paddingVertical: 10 },
+  composer: { flex: 1, minWidth: 0, minHeight: 46, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
+  composerInput: { flex: 1, minWidth: 0, minHeight: 44, color: colors.ink, fontSize: 14, lineHeight: 20, maxHeight: 112, paddingVertical: 10, textAlignVertical: 'center' },
   emojiButton: { marginLeft: 5, padding: 2 },
   emoji: { fontSize: 20 },
-  sendButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.green },
+  sendButton: { width: 46, height: 46, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.green },
   sendButtonIdle: { backgroundColor: colors.green },
   sendArrow: { color: colors.white, fontSize: 23, lineHeight: 27, fontWeight: '500' },
 });

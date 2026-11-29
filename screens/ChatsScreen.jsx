@@ -13,13 +13,14 @@ export default function ChatsScreen({ chats, onOpenChat, onNavigate }) {
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
   const online = chats.filter((chat) => chat.online);
+  const unreadChats = chats.filter((chat) => chat.unread > 0).length;
   const filteredChats = useMemo(() => chats.filter((chat) => {
     const matchesFilter = filter === 'Unread' ? chat.unread > 0 : filter === 'Groups' ? chat.handle === 'group' : true;
     const matchesQuery = `${chat.name} ${chat.preview}`.toLowerCase().includes(query.toLowerCase());
     return matchesFilter && matchesQuery;
   }), [chats, filter, query]);
   const orderedChats = filter === 'All' && !query
-    ? [...filteredChats].sort((a, b) => Number(b.pinned) - Number(a.pinned))
+    ? [...filteredChats].sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.lastMessageAt || 0) - (a.lastMessageAt || 0))
     : filteredChats;
 
   return (
@@ -53,8 +54,7 @@ export default function ChatsScreen({ chats, onOpenChat, onNavigate }) {
       <View style={styles.tabs}>
         {filters.map((name) => (
           <TouchableOpacity key={name} onPress={() => setFilter(name)} style={[styles.tab, filter === name && styles.tabActive]}>
-            <Text style={[styles.tabText, filter === name && styles.tabTextActive]}>{name}</Text>
-            {name === 'Unread' && <View style={styles.unreadDot} />}
+            <Text style={[styles.tabText, filter === name && styles.tabTextActive]}>{name}{name === 'Unread' && unreadChats > 0 ? ` ${unreadChats}` : ''}</Text>
           </TouchableOpacity>
         ))}
       </View>

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import BottomNav from './components/BottomNav';
@@ -11,7 +13,7 @@ import HomeScreen from './screens/HomeScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import SettingsScreen from './screens/SettingsScreen';
-import { fetchConversation, linkContact, removePushToken, sendWebhookMessage, subscribeToContacts, subscribeToConversation } from './services/chatTransport';
+import { fetchConversation, linkContact, markConversationRead, removePushToken, sendWebhookMessage, subscribeToContacts, subscribeToConversation, subscribeToUserConversations } from './services/chatTransport';
 import { loadAccountProfile, loginAccount, observeAuth, registerAccount, signOutAccount, updateAccountProfile } from './services/firebaseAccounts';
 import { registerForPushNotifications } from './services/pushNotifications';
 import { ThemeContext, themes } from './theme';
@@ -108,7 +110,24 @@ function mergeServerContacts(chats, remoteContacts) {
   return next;
 }
 
+function applyConversationMetadata(chats, conversations, uid) {
+  return chats.map((chat) => {
+    if (!chat.uid) return chat;
+    const conversation = conversations.find((item) => item.memberUids?.includes(chat.uid));
+    if (!conversation) return chat;
+    const lastMessageAt = conversation.lastMessageAt?.toDate?.();
+    return {
+      ...chat,
+      unread: Number(conversation.unreadByUid?.[uid]) || 0,
+      preview: conversation.lastMessage || chat.preview,
+      time: lastMessageAt ? formatMessageTime(lastMessageAt) : chat.time,
+      lastMessageAt: lastMessageAt?.getTime?.() || chat.lastMessageAt || 0,
+    };
+  });
+}
+
 export default function App() {
+  const messageSound = useAudioPlayer(require('./assets/message-tone.wav'));
   const [chats, setChats] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
   const [section, setSection] = useState('home');
@@ -123,7 +142,9 @@ export default function App() {
   const [realtimeStatus, setRealtimeStatus] = useState('disconnected');
   const [pendingNotification, setPendingNotification] = useState(null);
   const pushTokenRef = useRef(null);
+  const conversationsRef = useRef([]);
   const handledNotificationIds = useRef(new Set());
+  const authEventIdRef = useRef(0);
   const theme = themes[themeMode];
   const activeChat = chats.find((chat) => chat.id === activeChatId);
 
@@ -206,6 +227,7 @@ export default function App() {
       });
     const unsubscribe = observeAuth(async (user) => {
       if (!isMounted) return;
+      const authEventId = ++authEventIdRef.current;
       authReady = true;
       if (!user) {
         setProfile(initialProfile);
@@ -216,17 +238,14 @@ export default function App() {
       }
       try {
         const savedProfile = await loadAccountProfile(user);
-        if (!isMounted) return;
+        if (!isMounted || authEventId !== authEventIdRef.current) return;
         if (savedProfile?.username && savedProfile?.name) {
           setProfile({ ...initialProfile, ...savedProfile });
           setAccountReady(true);
-        } else {
-          setProfile(initialProfile);
-          setAccountReady(false);
         }
       } catch (error) {
+        if (!isMounted || authEventId !== authEventIdRef.current) return;
         console.warn('Could not load the Firebase profile:', error.message);
-        setAccountReady(false);
       }
       finishLoading();
     });
@@ -234,9 +253,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setAudioModeAsync({ interruptionMode: 'mixWithOthers', playsInSilentMode: false }).catch((error) => {
+      console.warn('Could not configure message sounds:', error.message);
+    });
+  }, []);
+
+  useEffect(() => {
     if (!settingsLoaded) return;
     AsyncStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ themeMode, preferences })).catch(() => {});
   }, [settingsLoaded, themeMode, preferences]);
+
+  useEffect(() => {
+    conversationsRef.current = [];
+  }, [profile.uid]);
 
   useEffect(() => {
     if (!accountReady || !profile.uid) return;
@@ -251,8 +280,16 @@ export default function App() {
       return undefined;
     }
     return subscribeToContacts(profile.uid, (contacts) => {
-      setChats((items) => mergeServerContacts(items, contacts));
+      setChats((items) => applyConversationMetadata(mergeServerContacts(items, contacts), conversationsRef.current, profile.uid));
     }, (error) => console.warn('Could not sync contacts:', error.message));
+  }, [accountReady, profile.uid]);
+
+  useEffect(() => {
+    if (!accountReady || !profile.uid) return undefined;
+    return subscribeToUserConversations(profile.uid, (conversations) => {
+      conversationsRef.current = conversations;
+      setChats((items) => applyConversationMetadata(items, conversations, profile.uid));
+    }, (error) => console.warn('Could not sync unread counts:', error.message));
   }, [accountReady, profile.uid]);
 
   useEffect(() => {
@@ -268,10 +305,21 @@ export default function App() {
       })
       .catch(() => {});
     const unsubscribe = subscribeToConversation(profile.uid, peerUid, (event) => {
+      const incoming = event.message.recipientUid === profile.uid;
+      if (incoming) {
+        markConversationRead(profile.uid, peerUid).catch((error) => {
+          console.warn('Could not clear conversation unread count:', error.message);
+        });
+      }
+      if (incoming && preferences.sounds) {
+        messageSound.seekTo(0).then(() => messageSound.play()).catch((error) => {
+          console.warn('Could not play the message sound:', error.message);
+        });
+      }
       setChats((items) => appendServerMessage(items, event.message, profile.username, activeChat.id));
     }, setRealtimeStatus);
     return () => { cancelled = true; unsubscribe(); };
-  }, [accountReady, activeChatId, profile.uid, profile.username]);
+  }, [accountReady, activeChatId, messageSound, preferences.sounds, profile.uid, profile.username]);
 
   useEffect(() => {
     if (!pendingNotification || !settingsLoaded || !accountReady) return;
@@ -298,6 +346,11 @@ export default function App() {
       setActiveChatId(target.id);
     }
     setChats((items) => items.map((chat) => chat.id === target.id ? { ...chat, unread: 0 } : chat));
+    if (profile.uid && target.uid) {
+      markConversationRead(profile.uid, target.uid).catch((error) => {
+        console.warn('Could not clear conversation unread count:', error.message);
+      });
+    }
     setPendingNotification(null);
   }, [pendingNotification, settingsLoaded, accountReady, chats, profile.username, activeChatId, section, profileReturnSection]);
 
@@ -305,6 +358,11 @@ export default function App() {
     setNavigationStack((stack) => [...stack, { section, activeChatId, profileReturnSection }]);
     setActiveChatId(chat.id);
     setChats((items) => items.map((item) => item.id === chat.id ? { ...item, unread: 0 } : item));
+    if (profile.uid && chat.uid) {
+      markConversationRead(profile.uid, chat.uid).catch((error) => {
+        console.warn('Could not clear conversation unread count:', error.message);
+      });
+    }
   };
 
   const sendMessage = (text) => {
@@ -330,7 +388,21 @@ export default function App() {
   };
 
   const createAccount = async (credentials) => {
-    await registerAccount(credentials);
+    const createdProfile = await registerAccount(credentials);
+    setProfile({ ...initialProfile, ...createdProfile });
+    setAccountReady(true);
+    setNavigationStack([]);
+    setActiveChatId(null);
+    setSection('chats');
+  };
+
+  const signIn = async (credentials) => {
+    const signedInProfile = await loginAccount(credentials);
+    setProfile({ ...initialProfile, ...signedInProfile });
+    setAccountReady(true);
+    setNavigationStack([]);
+    setActiveChatId(null);
+    setSection('chats');
   };
 
   const updateProfile = async (updates) => {
@@ -392,29 +464,31 @@ export default function App() {
 
   return (
     <ThemeContext.Provider value={themeMode}>
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
-        <ExpoStatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
-        <View style={styles.content}>
-          {!settingsLoaded ? (
-            <View style={[styles.loadingScreen, { backgroundColor: theme.background }]} />
-          ) : !accountReady ? (
-            <OnboardingScreen onCreateAccount={createAccount} onSignIn={loginAccount} />
-          ) : activeChat ? (
-            <ChatThread
-              chat={activeChat}
-              onBack={navigateBack}
-              onSendMessage={sendMessage}
-              realtimeStatus={realtimeStatus}
-              realtimeEnabled={Boolean(activeChat.uid)}
-            />
-          ) : section === 'profile' ? (
-            <View style={styles.screen}>{renderSection()}</View>
-          ) : (
-            <View style={styles.screen}>{renderSection()}</View>
-          )}
-          {settingsLoaded && accountReady && !activeChat && section !== 'profile' && !isScanningContact && <BottomNav activeSection={section} onNavigate={navigateToSection} />}
-        </View>
-      </SafeAreaView>
+      <SafeAreaProvider>
+        <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
+          <ExpoStatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
+          <View style={styles.content}>
+            {!settingsLoaded ? (
+              <View style={[styles.loadingScreen, { backgroundColor: theme.background }]} />
+            ) : !accountReady ? (
+              <OnboardingScreen onCreateAccount={createAccount} onSignIn={signIn} />
+            ) : activeChat ? (
+              <ChatThread
+                chat={activeChat}
+                onBack={navigateBack}
+                onSendMessage={sendMessage}
+                realtimeStatus={realtimeStatus}
+                realtimeEnabled={Boolean(activeChat.uid)}
+              />
+            ) : section === 'profile' ? (
+              <View style={styles.screen}>{renderSection()}</View>
+            ) : (
+              <View style={styles.screen}>{renderSection()}</View>
+            )}
+            {settingsLoaded && accountReady && !activeChat && section !== 'profile' && !isScanningContact && <BottomNav activeSection={section} unreadCount={chats.filter((chat) => Number(chat.unread) > 0).length} onNavigate={navigateToSection} />}
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </ThemeContext.Provider>
   );
 }
@@ -422,7 +496,6 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
   },
   content: { flex: 1, position: 'relative' },
   screen: { flex: 1 },
