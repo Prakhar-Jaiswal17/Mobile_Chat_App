@@ -29,6 +29,17 @@ const initialProfile = {
 };
 const SETTINGS_STORAGE_KEY = 'chatapp-settings-v1';
 const ACCOUNT_STORAGE_KEY = 'chatapp-account-v1';
+const CONTACTS_STORAGE_KEY = 'chatapp-contacts-v1';
+
+function mergeContacts(chats, savedContacts) {
+  const usernames = new Set(chats.map((chat) => chat.handle?.replace(/^@/, '').toLowerCase()));
+  return [...chats, ...savedContacts.filter((contact) => {
+    const username = contact.handle?.replace(/^@/, '').toLowerCase();
+    if (!username || usernames.has(username)) return false;
+    usernames.add(username);
+    return true;
+  })];
+}
 
 export default function App() {
   const [chats, setChats] = useState(chatData);
@@ -48,8 +59,9 @@ export default function App() {
     Promise.all([
       AsyncStorage.getItem(SETTINGS_STORAGE_KEY),
       AsyncStorage.getItem(ACCOUNT_STORAGE_KEY),
+      AsyncStorage.getItem(CONTACTS_STORAGE_KEY),
     ])
-      .then(([savedSettings, savedAccount]) => {
+      .then(([savedSettings, savedAccount, savedContacts]) => {
         if (!isMounted) return;
         if (savedSettings) {
           const parsedSettings = JSON.parse(savedSettings);
@@ -64,6 +76,10 @@ export default function App() {
             setProfile({ ...initialProfile, ...parsedAccount });
             setAccountReady(true);
           }
+        }
+        if (savedContacts) {
+          const contacts = JSON.parse(savedContacts);
+          if (Array.isArray(contacts)) setChats((current) => mergeContacts(current, contacts));
         }
       })
       .catch(() => {})
@@ -107,6 +123,33 @@ export default function App() {
     setSection('home');
   };
 
+  const addContact = (person) => {
+    if (person.username.toLowerCase() === profile.username.toLowerCase()) return false;
+    if (chats.some((chat) => chat.handle?.replace(/^@/, '').toLowerCase() === person.username.toLowerCase())) return false;
+    const contact = {
+      id: `contact-${person.username}`,
+      name: person.name,
+      handle: `@${person.username}`,
+      online: false,
+      lastSeen: 'New contact',
+      unread: 0,
+      preview: 'You’re connected',
+      time: 'Now',
+      avatarColor: person.avatarColor || '#D9B8A8',
+      messages: [],
+      isPersonalContact: true,
+    };
+    setChats((current) => {
+      const existing = current.find((chat) => chat.handle?.toLowerCase() === contact.handle.toLowerCase());
+      if (existing) return current;
+      const next = [...current, contact];
+      const savedContacts = next.filter((chat) => chat.isPersonalContact);
+      AsyncStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(savedContacts)).catch(() => {});
+      return next;
+    });
+    return true;
+  };
+
   const openProfile = () => {
     setProfileReturnSection(section);
     setSection('profile');
@@ -114,7 +157,7 @@ export default function App() {
 
   const renderSection = () => {
     if (section === 'chats') return <ChatsScreen chats={chats} onOpenChat={openChat} onNavigate={setSection} />;
-    if (section === 'contacts') return <ContactsScreen chats={chats} onOpenChat={openChat} />;
+    if (section === 'contacts') return <ContactsScreen chats={chats} profile={profile} onAddContact={addContact} onOpenChat={openChat} />;
     if (section === 'profile') {
       return <ProfileScreen profile={profile} onChange={setProfile} onBack={() => setSection(profileReturnSection)} />;
     }

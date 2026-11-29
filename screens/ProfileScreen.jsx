@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import QRCode from '../components/QRCode';
 import { useTheme } from '../theme';
 
 function DetailRow({ label, value }) {
@@ -62,6 +63,15 @@ export default function ProfileScreen({ profile, onChange, onBack }) {
             <TouchableOpacity onPress={save} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Save changes</Text></TouchableOpacity>
           </>
         )}
+      </View>
+
+      <View style={styles.qrCard}>
+        <Text style={styles.sectionLabel}>YOUR PERSONAL QR</Text>
+        <View style={styles.qrFrame}>
+          <QRCode value={JSON.stringify({ type: 'chatapp-contact', username: profile.username, name: profile.name, avatarColor: profile.avatarColor })} size={176} />
+        </View>
+        <Text style={styles.qrCaption}>Let someone scan this code to add you to their contacts.</Text>
+        <Text style={styles.qrUsername}>@{profile.username}</Text>
       </View>
 
       <Text style={styles.sectionLabel}>ABOUT YOU</Text>
@@ -133,6 +143,10 @@ const makeStyles = (colors) => StyleSheet.create({
   locationIcon: { color: colors.green, fontSize: 15, marginRight: 5 },
   location: { color: colors.mutedStrong, fontSize: 10, fontWeight: '600' },
   actionRow: { marginTop: 19, flexDirection: 'row', justifyContent: 'center', gap: 9 },
+  qrCard: { marginHorizontal: 24, marginTop: 24, backgroundColor: colors.surface, borderRadius: 20, alignItems: 'center', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16 },
+  qrFrame: { padding: 9, backgroundColor: colors.white, borderRadius: 16, marginTop: 3 },
+  qrCaption: { color: colors.muted, fontSize: 11, lineHeight: 17, textAlign: 'center', marginTop: 12 },
+  qrUsername: { color: colors.green, fontSize: 12, fontWeight: '700', marginTop: 6 },
   primaryButton: { backgroundColor: colors.green, borderRadius: 12, minWidth: 128, alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11 },
   primaryButtonText: { color: colors.white, fontSize: 12, fontWeight: '700' },
   secondaryButton: { backgroundColor: colors.surface, borderRadius: 12, minWidth: 90, alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11 },

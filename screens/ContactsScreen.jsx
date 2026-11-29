@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import Avatar from '../components/Avatar';
 import ScreenHeader from '../components/ScreenHeader';
 import { useTheme } from '../theme';
@@ -21,19 +22,85 @@ function ContactRow({ contact, onPress }) {
   );
 }
 
-export default function ContactsScreen({ chats, onOpenChat }) {
+export default function ContactsScreen({ chats, profile, onAddContact, onOpenChat }) {
   const colors = useTheme();
   const styles = makeStyles(colors);
   const [query, setQuery] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const [scanHandled, setScanHandled] = useState(false);
   const contacts = useMemo(() => chats
     .filter((chat) => chat.handle !== 'group')
     .filter((chat) => `${chat.name} ${chat.handle}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => a.name.localeCompare(b.name)), [chats, query]);
   const activeCount = chats.filter((chat) => chat.online && chat.handle !== 'group').length;
 
+  const beginScanning = async () => {
+    setScanHandled(false);
+    if (!permission?.granted) {
+      const result = await requestPermission();
+      if (!result.granted) {
+        Alert.alert('Camera access needed', 'Allow camera access to scan a contact QR code.');
+        return;
+      }
+    }
+    setScanning(true);
+  };
+
+  const handleQrScan = ({ data }) => {
+    if (scanHandled) return;
+    setScanHandled(true);
+    try {
+      const person = JSON.parse(data);
+      const username = typeof person.username === 'string' ? person.username.replace(/^@/, '').trim().toLowerCase() : '';
+      const name = typeof person.name === 'string' ? person.name.trim() : '';
+      if (person.type !== 'chatapp-contact' || !/^[a-z0-9._]{3,20}$/.test(username) || !name) {
+        throw new Error('This QR code is not a ChatApp contact code.');
+      }
+      if (username === profile.username.toLowerCase()) {
+        Alert.alert('That’s your QR code', 'Scan someone else’s personal code to add them.');
+      } else if (!onAddContact({ username, name, avatarColor: person.avatarColor })) {
+        Alert.alert('Already in contacts', `@${username} is already in your contacts.`);
+      } else {
+        Alert.alert('Contact added', `${name} is now in your contacts.`);
+      }
+      setScanning(false);
+    } catch (error) {
+      Alert.alert('QR code not recognized', error.message || 'Try scanning a ChatApp personal QR code.');
+      setScanHandled(false);
+    }
+  };
+
+  if (scanning) {
+    return (
+      <View style={styles.scannerScreen}>
+        <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanHandled ? undefined : handleQrScan} />
+        <View style={styles.scannerHeader}>
+          <TouchableOpacity onPress={() => setScanning(false)} style={styles.scannerBack} accessibilityRole="button" accessibilityLabel="Close QR scanner">
+            <Text style={styles.scannerBackText}>‹</Text>
+          </TouchableOpacity>
+          <Text style={styles.scannerTitle}>Scan a contact QR</Text>
+          <View style={styles.scannerSpacer} />
+        </View>
+        <View pointerEvents="none" style={styles.scanTargetWrap}>
+          <View style={styles.scanTarget} />
+          <Text style={styles.scanHint}>Place the QR code inside the frame</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <ScreenHeader eyebrow={`${contacts.length} PEOPLE`} title="Contacts" />
+      <TouchableOpacity onPress={beginScanning} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Add contact by scanning QR code">
+        <Text style={styles.addButtonIcon}>＋</Text>
+        <View style={styles.addButtonCopy}>
+          <Text style={styles.addButtonTitle}>Add a new contact</Text>
+          <Text style={styles.addButtonHint}>Scan their personal QR code</Text>
+        </View>
+        <Text style={styles.addButtonArrow}>›</Text>
+      </TouchableOpacity>
       <View style={styles.searchBox}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput value={query} onChangeText={setQuery} placeholder="Search contacts" placeholderTextColor={colors.inputPlaceholder} style={styles.searchInput} />
@@ -56,6 +123,12 @@ export default function ContactsScreen({ chats, onOpenChat }) {
 
 const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  addButton: { minHeight: 65, marginHorizontal: 24, marginTop: 4, marginBottom: 14, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.green, flexDirection: 'row', alignItems: 'center' },
+  addButtonIcon: { color: colors.white, fontSize: 24, fontWeight: '400', marginRight: 12 },
+  addButtonCopy: { flex: 1 },
+  addButtonTitle: { color: colors.white, fontSize: 13, fontWeight: '700' },
+  addButtonHint: { color: 'rgba(255,255,255,0.78)', fontSize: 10, marginTop: 4 },
+  addButtonArrow: { color: colors.white, fontSize: 25, marginLeft: 8 },
   searchBox: { marginHorizontal: 24, height: 50, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
   searchIcon: { fontSize: 22, color: colors.muted, marginRight: 10 },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink, paddingVertical: 0 },
@@ -70,4 +143,13 @@ const makeStyles = (colors) => StyleSheet.create({
   messageButton: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 11 },
   messageButtonText: { color: colors.green, fontSize: 11, fontWeight: '700' },
   emptyText: { color: colors.muted, textAlign: 'center', marginTop: 28 },
+  scannerScreen: { flex: 1, backgroundColor: '#101713' },
+  scannerHeader: { paddingHorizontal: 20, paddingTop: 12, height: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  scannerBack: { width: 42, height: 42, alignItems: 'flex-start', justifyContent: 'center' },
+  scannerBackText: { color: '#FFFFFF', fontSize: 38, lineHeight: 42, marginTop: -4 },
+  scannerTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  scannerSpacer: { width: 42 },
+  scanTargetWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  scanTarget: { width: 250, height: 250, borderRadius: 24, borderWidth: 3, borderColor: '#FFFFFF' },
+  scanHint: { color: '#FFFFFF', fontSize: 13, fontWeight: '600', marginTop: 24 },
 });
