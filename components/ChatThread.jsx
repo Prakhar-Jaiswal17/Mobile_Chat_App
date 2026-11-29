@@ -15,15 +15,22 @@ function IconButton({ children, onPress, accessibilityLabel }) {
   );
 }
 
-export default function ChatThread({ chat, onBack, onSendMessage }) {
+export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus, realtimeEnabled }) {
   const colors = useTheme();
   const styles = makeStyles(colors);
   const [draft, setDraft] = useState('');
-  const send = () => {
+  const [sendError, setSendError] = useState('');
+  const statusLabel = !realtimeEnabled ? 'Server not configured' : realtimeStatus === 'connected' ? 'Live chat' : 'Reconnecting…';
+  const send = async () => {
     const message = draft.trim();
     if (!message) return;
-    onSendMessage(message);
-    setDraft('');
+    setSendError('');
+    try {
+      await onSendMessage(message);
+      setDraft('');
+    } catch (error) {
+      setSendError(error.message || 'Message could not be sent.');
+    }
   };
 
   return (
@@ -33,7 +40,7 @@ export default function ChatThread({ chat, onBack, onSendMessage }) {
         <Avatar person={chat} size={42} online={chat.online} />
         <View style={styles.title}>
           <Text style={styles.name}>{chat.name}</Text>
-          <Text style={styles.status}>{chat.online ? 'Active now' : chat.lastSeen}</Text>
+          <Text style={styles.status}>{statusLabel}</Text>
         </View>
         <IconButton accessibilityLabel="Search conversation"><Text style={styles.headerIcon}>⌕</Text></IconButton>
         <IconButton accessibilityLabel="More conversation options"><Text style={styles.headerIcon}>•••</Text></IconButton>
@@ -63,23 +70,26 @@ export default function ChatThread({ chat, onBack, onSendMessage }) {
         }}
       />
 
-      <View style={styles.composerWrap}>
-        <TouchableOpacity style={styles.attachButton} accessibilityLabel="Attach a file"><Text style={styles.attachPlus}>＋</Text></TouchableOpacity>
-        <View style={styles.composer}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="Write a message..."
-            placeholderTextColor={colors.mutedSoft}
-            style={styles.composerInput}
-            multiline
-            onSubmitEditing={send}
-          />
-          <TouchableOpacity style={styles.emojiButton} accessibilityLabel="Add emoji"><Text style={styles.emoji}>☺</Text></TouchableOpacity>
+      <View>
+        {sendError ? <Text accessibilityRole="alert" style={styles.sendError}>{sendError}</Text> : null}
+        <View style={styles.composerWrap}>
+          <TouchableOpacity style={styles.attachButton} accessibilityLabel="Attach a file"><Text style={styles.attachPlus}>＋</Text></TouchableOpacity>
+          <View style={styles.composer}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Write a message..."
+              placeholderTextColor={colors.mutedSoft}
+              style={styles.composerInput}
+              multiline
+              onSubmitEditing={send}
+            />
+            <TouchableOpacity style={styles.emojiButton} accessibilityLabel="Add emoji"><Text style={styles.emoji}>☺</Text></TouchableOpacity>
+          </View>
+          <TouchableOpacity onPress={send} accessibilityRole="button" accessibilityLabel="Send message" style={[styles.sendButton, !draft.trim() && styles.sendButtonIdle]}>
+            <Text style={styles.sendArrow}>↑</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity onPress={send} accessibilityRole="button" accessibilityLabel="Send message" style={[styles.sendButton, !draft.trim() && styles.sendButtonIdle]}>
-          <Text style={styles.sendArrow}>↑</Text>
-        </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
   );
@@ -92,6 +102,7 @@ const makeStyles = (colors) => StyleSheet.create({
   title: { marginLeft: 10, flex: 1 },
   name: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   status: { color: colors.green, fontSize: 11, marginTop: 3 },
+  sendError: { color: '#B74D3F', fontSize: 11, paddingHorizontal: 18, paddingTop: 8 },
   headerIcon: { fontSize: 24, color: colors.ink, lineHeight: 30 },
   messageList: { paddingHorizontal: 16, paddingTop: 21, paddingBottom: 20, flexGrow: 1, justifyContent: 'flex-end' },
   dayLabel: { color: colors.mutedSoft, fontSize: 9, fontWeight: '700', letterSpacing: 1.3, textAlign: 'center', marginBottom: 23 },

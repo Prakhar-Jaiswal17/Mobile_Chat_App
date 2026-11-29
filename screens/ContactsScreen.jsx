@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Avatar from '../components/Avatar';
 import ScreenHeader from '../components/ScreenHeader';
+import ThemedDialog from '../components/ThemedDialog';
 import { useTheme } from '../theme';
 
 function ContactRow({ contact, onPress }) {
@@ -22,11 +23,11 @@ function ContactRow({ contact, onPress }) {
   );
 }
 
-export default function ContactsScreen({ chats, profile, onAddContact, onOpenChat, onScanningChange }) {
+export default function ContactsScreen({ chats, profile, onAddContact, onOpenChat, scanning, onScanningChange }) {
   const colors = useTheme();
   const styles = makeStyles(colors);
   const [query, setQuery] = useState('');
-  const [scanning, setScanning] = useState(false);
+  const [dialog, setDialog] = useState(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [scanHandled, setScanHandled] = useState(false);
   const contacts = useMemo(() => chats
@@ -40,20 +41,18 @@ export default function ContactsScreen({ chats, profile, onAddContact, onOpenCha
     if (!permission?.granted) {
       const result = await requestPermission();
       if (!result.granted) {
-        Alert.alert('Camera access needed', 'Allow camera access to scan a contact QR code.');
+        setDialog({ title: 'Camera access needed', message: 'Allow camera access in your device settings, then scan a personal contact QR.', icon: '⌕' });
         return;
       }
     }
-    setScanning(true);
     onScanningChange(true);
   };
 
   const closeScanner = () => {
-    setScanning(false);
     onScanningChange(false);
   };
 
-  const handleQrScan = ({ data }) => {
+  const handleQrScan = async ({ data }) => {
     if (scanHandled) return;
     setScanHandled(true);
     try {
@@ -64,16 +63,31 @@ export default function ContactsScreen({ chats, profile, onAddContact, onOpenCha
         throw new Error('This QR code is not a ChatApp contact code.');
       }
       if (username === profile.username.toLowerCase()) {
-        Alert.alert('That’s your QR code', 'Scan someone else’s personal code to add them.');
-      } else if (!onAddContact({ username, name, avatarColor: person.avatarColor })) {
-        Alert.alert('Already in contacts', `@${username} is already in your contacts.`);
+        closeScanner();
+        setDialog({ title: 'That’s your QR code', message: 'Scan someone else’s personal code to add them.', icon: '↻' });
       } else {
-        Alert.alert('Contact added', `${name} is now in your contacts.`);
+        const avatarColor = typeof person.avatarColor === 'string' && /^#[0-9a-f]{6}$/i.test(person.avatarColor)
+          ? person.avatarColor
+          : '#D9B8A8';
+        const result = await onAddContact({ username, name, avatarColor });
+        closeScanner();
+        if (!result.added) {
+          setDialog({
+            title: result.synced ? 'Already in contacts' : 'Couldn’t sync contact',
+            message: result.synced
+              ? `@${username} is already in your contacts. They can see you there, too.`
+              : `${result.error || 'The contact is already saved on this device.'} Start the server and try scanning again to sync both ways.`,
+            icon: result.synced ? '✓' : '!',
+          });
+        } else if (result.synced) {
+          setDialog({ title: 'You’re connected', message: `${name} was added to your contacts. They can now see you in theirs, too.`, icon: '✓' });
+        } else {
+          setDialog({ title: 'Saved on this device', message: `${name} was added locally, but mutual contact sync failed. Check the server URL and try again. ${result.error || ''}`.trim(), icon: '!' });
+        }
       }
-      closeScanner();
     } catch (error) {
-      Alert.alert('QR code not recognized', error.message || 'Try scanning a ChatApp personal QR code.');
-      setScanHandled(false);
+      closeScanner();
+      setDialog({ title: 'QR code not recognized', message: error.message || 'Try scanning a ChatApp personal QR code.', icon: '!' });
     }
   };
 
@@ -123,6 +137,7 @@ export default function ContactsScreen({ chats, profile, onAddContact, onOpenCha
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={<Text style={styles.emptyText}>No contacts match your search.</Text>}
       />
+      <ThemedDialog visible={Boolean(dialog)} {...(dialog || {})} onClose={() => setDialog(null)} />
     </View>
   );
 }

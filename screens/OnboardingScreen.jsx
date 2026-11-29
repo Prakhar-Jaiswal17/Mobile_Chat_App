@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '../theme';
 
 export default function OnboardingScreen({ onCreateAccount }) {
@@ -8,6 +8,14 @@ export default function OnboardingScreen({ onCreateAccount }) {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [error, setError] = useState('');
+  const scrollViewRef = useRef(null);
+  const usernameInputRef = useRef(null);
+  const keepFocusedFieldVisible = () => setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 350);
+
+  useEffect(() => {
+    const listener = Keyboard.addListener('keyboardDidShow', () => scrollViewRef.current?.scrollToEnd({ animated: true }));
+    return () => listener.remove();
+  }, []);
 
   const submit = () => {
     const cleanName = name.trim().replace(/\s+/g, ' ');
@@ -25,8 +33,14 @@ export default function OnboardingScreen({ onCreateAccount }) {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        ref={scrollViewRef}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.brandMark}><Text style={styles.brandMarkText}>c.</Text></View>
         <Text style={styles.eyebrow}>WELCOME TO CHATAPP</Text>
         <Text style={styles.title}>Let’s make this{ '\n' }your space.</Text>
@@ -45,12 +59,15 @@ export default function OnboardingScreen({ onCreateAccount }) {
             textContentType="name"
             returnKeyType="next"
             maxLength={60}
+            onSubmitEditing={() => usernameInputRef.current?.focus()}
+            onFocus={keepFocusedFieldVisible}
           />
 
           <Text style={[styles.label, styles.usernameLabel]}>USERNAME</Text>
           <View style={styles.usernameInput}>
             <Text style={styles.atSign}>@</Text>
             <TextInput
+              ref={usernameInputRef}
               value={username}
               onChangeText={(value) => { setUsername(value.replace(/\s/g, '')); setError(''); }}
               style={styles.usernameTextInput}
@@ -63,6 +80,7 @@ export default function OnboardingScreen({ onCreateAccount }) {
               returnKeyType="done"
               maxLength={20}
               onSubmitEditing={submit}
+              onFocus={keepFocusedFieldVisible}
             />
           </View>
           <Text style={styles.hint}>3–20 characters. Letters, numbers, dots, and underscores.</Text>

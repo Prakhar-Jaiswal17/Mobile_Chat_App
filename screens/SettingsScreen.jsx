@@ -1,6 +1,7 @@
-import React from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import ScreenHeader from '../components/ScreenHeader';
+import ThemedDialog from '../components/ThemedDialog';
 import { useTheme } from '../theme';
 
 const preferenceRows = [
@@ -46,7 +47,8 @@ function AccountRow({ title, detail, onPress, last = false }) {
 export default function SettingsScreen({ profile, preferences, themeMode, onToggle, onToggleTheme, onOpenProfile }) {
   const colors = useTheme();
   const styles = makeStyles(colors);
-  const showInfo = (title, message) => Alert.alert(title, message);
+  const [dialog, setDialog] = useState(null);
+  const showInfo = (title, message) => setDialog({ title, message, icon: '✳' });
   const initials = profile.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
   return (
@@ -99,6 +101,7 @@ export default function SettingsScreen({ profile, preferences, themeMode, onTogg
         </View>
       </View>
       <Text style={styles.footer}>ChatApp · Made for good conversations</Text>
+      <ThemedDialog visible={Boolean(dialog)} {...(dialog || {})} onClose={() => setDialog(null)} />
     </ScrollView>
   );
 }
