@@ -3,7 +3,6 @@ import { BackHandler, Platform, SafeAreaView, StatusBar, StyleSheet, View } from
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import chatData from './chats.json';
 import BottomNav from './components/BottomNav';
 import ChatThread from './components/ChatThread';
 import ChatsScreen from './screens/ChatsScreen';
@@ -12,7 +11,8 @@ import HomeScreen from './screens/HomeScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import SettingsScreen from './screens/SettingsScreen';
-import { fetchConversation, isChatServerConfigured, linkContact, sendWebhookMessage, subscribeToMessages } from './services/chatTransport';
+import { fetchConversation, linkContact, removePushToken, sendWebhookMessage, subscribeToContacts, subscribeToConversation } from './services/chatTransport';
+import { loadAccountProfile, loginAccount, observeAuth, registerAccount, signOutAccount, updateAccountProfile } from './services/firebaseAccounts';
 import { registerForPushNotifications } from './services/pushNotifications';
 import { ThemeContext, themes } from './theme';
 
@@ -31,18 +31,6 @@ const initialProfile = {
   avatarColor: '#D9B8A8',
 };
 const SETTINGS_STORAGE_KEY = 'chatapp-settings-v1';
-const ACCOUNT_STORAGE_KEY = 'chatapp-account-v1';
-const CONTACTS_STORAGE_KEY = 'chatapp-contacts-v1';
-
-function mergeContacts(chats, savedContacts) {
-  const usernames = new Set(chats.map((chat) => chat.handle?.replace(/^@/, '').toLowerCase()));
-  return [...chats, ...savedContacts.filter((contact) => {
-    const username = contact.handle?.replace(/^@/, '').toLowerCase();
-    if (!username || usernames.has(username)) return false;
-    usernames.add(username);
-    return true;
-  })];
-}
 
 function formatMessageTime(timestamp) {
   return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -76,6 +64,7 @@ function appendServerMessage(chats, serverMessage, currentUsername, activeChatId
   });
   if (!matched && message.from === 'them') {
     next.push({
+      uid: serverMessage.senderUid,
       id: `contact-${peerId}`,
       name: serverMessage.senderName || peerId,
       handle: `@${peerId}`,
@@ -101,6 +90,7 @@ function mergeServerContacts(chats, remoteContacts) {
     const existing = index >= 0 ? next[index] : null;
     const contact = {
       id: existing?.id || `contact-${username}`,
+      uid: person.uid || existing?.uid,
       name: person.name || existing?.name || username,
       handle: `@${username}`,
       online: existing?.online || false,
@@ -119,7 +109,7 @@ function mergeServerContacts(chats, remoteContacts) {
 }
 
 export default function App() {
-  const [chats, setChats] = useState(chatData);
+  const [chats, setChats] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
   const [section, setSection] = useState('home');
   const [profileReturnSection, setProfileReturnSection] = useState('settings');
@@ -132,6 +122,7 @@ export default function App() {
   const [isScanningContact, setIsScanningContact] = useState(false);
   const [realtimeStatus, setRealtimeStatus] = useState('disconnected');
   const [pendingNotification, setPendingNotification] = useState(null);
+  const pushTokenRef = useRef(null);
   const handledNotificationIds = useRef(new Set());
   const theme = themes[themeMode];
   const activeChat = chats.find((chat) => chat.id === activeChatId);
@@ -192,12 +183,13 @@ export default function App() {
 
   useEffect(() => {
     let isMounted = true;
-    Promise.all([
-      AsyncStorage.getItem(SETTINGS_STORAGE_KEY),
-      AsyncStorage.getItem(ACCOUNT_STORAGE_KEY),
-      AsyncStorage.getItem(CONTACTS_STORAGE_KEY),
-    ])
-      .then(([savedSettings, savedAccount, savedContacts]) => {
+    let settingsReady = false;
+    let authReady = false;
+    const finishLoading = () => {
+      if (isMounted && settingsReady && authReady) setSettingsLoaded(true);
+    };
+    AsyncStorage.getItem(SETTINGS_STORAGE_KEY)
+      .then((savedSettings) => {
         if (!isMounted) return;
         if (savedSettings) {
           const parsedSettings = JSON.parse(savedSettings);
@@ -206,23 +198,39 @@ export default function App() {
             setPreferences({ ...initialPreferences, ...parsedSettings.preferences });
           }
         }
-        if (savedAccount) {
-          const parsedAccount = JSON.parse(savedAccount);
-          if (parsedAccount.name && parsedAccount.username) {
-            setProfile({ ...initialProfile, ...parsedAccount });
-            setAccountReady(true);
-          }
-        }
-        if (savedContacts) {
-          const contacts = JSON.parse(savedContacts);
-          if (Array.isArray(contacts)) setChats((current) => mergeContacts(current, contacts));
-        }
       })
       .catch(() => {})
       .finally(() => {
-        if (isMounted) setSettingsLoaded(true);
+        settingsReady = true;
+        finishLoading();
       });
-    return () => { isMounted = false; };
+    const unsubscribe = observeAuth(async (user) => {
+      if (!isMounted) return;
+      authReady = true;
+      if (!user) {
+        setProfile(initialProfile);
+        setChats([]);
+        setAccountReady(false);
+        finishLoading();
+        return;
+      }
+      try {
+        const savedProfile = await loadAccountProfile(user);
+        if (!isMounted) return;
+        if (savedProfile?.username && savedProfile?.name) {
+          setProfile({ ...initialProfile, ...savedProfile });
+          setAccountReady(true);
+        } else {
+          setProfile(initialProfile);
+          setAccountReady(false);
+        }
+      } catch (error) {
+        console.warn('Could not load the Firebase profile:', error.message);
+        setAccountReady(false);
+      }
+      finishLoading();
+    });
+    return () => { isMounted = false; unsubscribe(); };
   }, []);
 
   useEffect(() => {
@@ -231,51 +239,39 @@ export default function App() {
   }, [settingsLoaded, themeMode, preferences]);
 
   useEffect(() => {
-    if (!settingsLoaded || !accountReady) return;
-    AsyncStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(profile)).catch(() => {});
-  }, [settingsLoaded, accountReady, profile]);
-
-  useEffect(() => {
-    if (!accountReady || !profile.username || !isChatServerConfigured) return;
-    registerForPushNotifications(profile.username).catch((error) => {
+    if (!accountReady || !profile.uid) return;
+    registerForPushNotifications(profile.uid).then((token) => { pushTokenRef.current = token; }).catch((error) => {
       console.warn('Push notifications are not set up yet:', error.message);
     });
-  }, [accountReady, profile.username]);
+  }, [accountReady, profile.uid]);
 
   useEffect(() => {
-    if (!settingsLoaded) return;
-    AsyncStorage.setItem(CONTACTS_STORAGE_KEY, JSON.stringify(chats.filter((chat) => chat.isPersonalContact))).catch(() => {});
-  }, [settingsLoaded, chats]);
-
-  useEffect(() => {
-    if (!accountReady || !profile.username || !isChatServerConfigured) {
+    if (!accountReady || !profile.uid) {
       setRealtimeStatus('disconnected');
       return undefined;
     }
-    return subscribeToMessages(profile.username, (event) => {
-      if (event.type === 'contacts:snapshot') {
-        setChats((items) => mergeServerContacts(items, event.contacts));
-      } else if (event.type === 'contact:new') {
-        setChats((items) => mergeServerContacts(items, [event.contact]));
-      } else if (event.type === 'message:new') {
-        setChats((items) => appendServerMessage(items, event.message, profile.username, activeChatId));
-      }
-    }, setRealtimeStatus);
-  }, [accountReady, profile.username, activeChatId]);
+    return subscribeToContacts(profile.uid, (contacts) => {
+      setChats((items) => mergeServerContacts(items, contacts));
+    }, (error) => console.warn('Could not sync contacts:', error.message));
+  }, [accountReady, profile.uid]);
 
   useEffect(() => {
-    if (!accountReady || !activeChat || !isChatServerConfigured || activeChat.handle === 'group') return;
+    if (!accountReady || !activeChat?.uid || activeChat.handle === 'group' || !profile.uid) return;
     let cancelled = false;
-    const peerId = activeChat.handle.replace(/^@/, '').toLowerCase();
-    fetchConversation(profile.username, peerId)
+    const peerUid = activeChat.uid;
+    setRealtimeStatus('connecting');
+    fetchConversation(profile.uid, peerUid)
       .then((messages) => {
         if (!cancelled) {
           setChats((items) => messages.reduce((next, message) => appendServerMessage(next, message, profile.username, activeChat.id), items));
         }
       })
       .catch(() => {});
-    return () => { cancelled = true; };
-  }, [accountReady, activeChatId, profile.username]);
+    const unsubscribe = subscribeToConversation(profile.uid, peerUid, (event) => {
+      setChats((items) => appendServerMessage(items, event.message, profile.username, activeChat.id));
+    }, setRealtimeStatus);
+    return () => { cancelled = true; unsubscribe(); };
+  }, [accountReady, activeChatId, profile.uid, profile.username]);
 
   useEffect(() => {
     if (!pendingNotification || !settingsLoaded || !accountReady) return;
@@ -287,6 +283,7 @@ export default function App() {
     let target = chats.find((chat) => chat.handle?.replace(/^@/, '').toLowerCase() === username);
     if (!target) {
       const contact = {
+        uid: pendingNotification.chatUid,
         username,
         name: pendingNotification.chatName || username,
         avatarColor: pendingNotification.avatarColor || '#D9B8A8',
@@ -314,9 +311,16 @@ export default function App() {
     const messageText = text.trim();
     if (!messageText || !activeChat) return Promise.resolve();
     if (activeChat.handle === 'group') return Promise.reject(new Error('Real-time sending is available in direct chats.'));
-    const senderId = profile.username.toLowerCase();
-    const recipientId = activeChat.handle.replace(/^@/, '').toLowerCase();
-    return sendWebhookMessage({ senderId, recipientId, senderName: profile.name, senderAvatarColor: profile.avatarColor, text: messageText }).then((message) => {
+    const recipientUsername = activeChat.handle.replace(/^@/, '').toLowerCase();
+    return sendWebhookMessage({
+      senderUid: profile.uid,
+      recipientUid: activeChat.uid,
+      senderUsername: profile.username,
+      recipientUsername,
+      senderName: profile.name,
+      senderAvatarColor: profile.avatarColor,
+      text: messageText,
+    }).then((message) => {
       setChats((items) => appendServerMessage(items, message, profile.username, activeChat.id));
     });
   };
@@ -325,53 +329,49 @@ export default function App() {
     setPreferences((current) => ({ ...current, [key]: !current[key] }));
   };
 
-  const createAccount = ({ name, username }) => {
-    setProfile({ ...initialProfile, name, username });
-    setAccountReady(true);
-    setNavigationStack([]);
-    setSection('home');
+  const createAccount = async (credentials) => {
+    await registerAccount(credentials);
+  };
+
+  const updateProfile = async (updates) => {
+    const updated = await updateAccountProfile(profile.uid, updates);
+    setProfile((current) => ({ ...current, ...updated }));
   };
 
   const addContact = async (person) => {
     if (person.username.toLowerCase() === profile.username.toLowerCase()) return { added: false };
-    const syncContact = () => linkContact({
-      senderId: profile.username,
-      senderName: profile.name,
-      senderAvatarColor: profile.avatarColor,
-      recipientId: person.username,
-      recipientName: person.name,
-      recipientAvatarColor: person.avatarColor,
-    });
     const alreadyAdded = chats.some((chat) => chat.handle?.replace(/^@/, '').toLowerCase() === person.username.toLowerCase());
-    if (alreadyAdded) {
-      try {
-        await syncContact();
-        return { added: false, synced: true };
-      } catch (error) {
-        return { added: false, synced: false, error: error.message };
-      }
-    }
-    const contact = {
-      id: `contact-${person.username}`,
-      name: person.name,
-      handle: `@${person.username}`,
-      online: false,
-      lastSeen: 'New contact',
-      unread: 0,
-      preview: 'You’re connected',
-      time: 'Now',
-      avatarColor: person.avatarColor || '#D9B8A8',
-      messages: [],
-      isPersonalContact: true,
-    };
-    const next = [...chats, contact];
-    setChats(next);
     try {
-      await syncContact();
-      return { added: true, synced: true };
+      const remotePerson = await linkContact({ uid: profile.uid, ...person });
+      const contact = {
+        uid: remotePerson.uid,
+        id: `contact-${remotePerson.username}`,
+        name: remotePerson.name,
+        handle: `@${remotePerson.username}`,
+        online: false,
+        lastSeen: 'New contact',
+        unread: 0,
+        preview: 'You’re connected',
+        time: 'Now',
+        avatarColor: remotePerson.avatarColor || '#D9B8A8',
+        messages: [],
+        isPersonalContact: true,
+      };
+      setChats((items) => mergeServerContacts(items, [contact]));
+      return { added: !alreadyAdded, synced: true };
     } catch (error) {
-      return { added: true, synced: false, error: error.message };
+      return { added: false, synced: false, error: error.message };
     }
+  };
+
+  const signOut = async () => {
+    if (pushTokenRef.current && profile.uid) {
+      await removePushToken(profile.uid, pushTokenRef.current).catch(() => {});
+      pushTokenRef.current = null;
+    }
+    await signOutAccount();
+    setNavigationStack([]);
+    setSection('home');
   };
 
   const openProfile = () => {
@@ -382,10 +382,10 @@ export default function App() {
     if (section === 'chats') return <ChatsScreen chats={chats} onOpenChat={openChat} onNavigate={navigateToSection} />;
     if (section === 'contacts') return <ContactsScreen chats={chats} profile={profile} onAddContact={addContact} onOpenChat={openChat} scanning={isScanningContact} onScanningChange={setIsScanningContact} />;
     if (section === 'profile') {
-      return <ProfileScreen profile={profile} onChange={setProfile} onBack={navigateBack} />;
+      return <ProfileScreen profile={profile} onChange={updateProfile} onBack={navigateBack} />;
     }
     if (section === 'settings') {
-      return <SettingsScreen profile={profile} preferences={preferences} themeMode={themeMode} onToggle={togglePreference} onToggleTheme={() => setThemeMode((current) => current === 'light' ? 'dark' : 'light')} onOpenProfile={openProfile} />;
+      return <SettingsScreen profile={profile} preferences={preferences} themeMode={themeMode} onToggle={togglePreference} onToggleTheme={() => setThemeMode((current) => current === 'light' ? 'dark' : 'light')} onOpenProfile={openProfile} onSignOut={signOut} />;
     }
     return <HomeScreen chats={chats} profile={profile} onOpenChat={openChat} onNavigate={navigateToSection} onOpenProfile={openProfile} />;
   };
@@ -398,14 +398,14 @@ export default function App() {
           {!settingsLoaded ? (
             <View style={[styles.loadingScreen, { backgroundColor: theme.background }]} />
           ) : !accountReady ? (
-            <OnboardingScreen onCreateAccount={createAccount} />
+            <OnboardingScreen onCreateAccount={createAccount} onSignIn={loginAccount} />
           ) : activeChat ? (
             <ChatThread
               chat={activeChat}
               onBack={navigateBack}
               onSendMessage={sendMessage}
               realtimeStatus={realtimeStatus}
-              realtimeEnabled={isChatServerConfigured}
+              realtimeEnabled={Boolean(activeChat.uid)}
             />
           ) : section === 'profile' ? (
             <View style={styles.screen}>{renderSection()}</View>

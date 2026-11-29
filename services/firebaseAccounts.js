@@ -112,6 +112,7 @@ export function authErrorMessage(error) {
     case 'auth/wrong-password':
     case 'auth/user-not-found': return 'Email or password is incorrect.';
     case 'auth/too-many-requests': return 'Too many attempts. Please wait a little and try again.';
+    case 'auth/operation-not-allowed': return 'Enable Email/Password sign-in in Firebase Console, then try again.';
     case 'auth/network-request-failed': return 'Check your internet connection and try again.';
     case 'permission-denied': return 'Firebase blocked this request. Deploy the Firestore security rules, then try again.';
     default: return error.message || 'Something went wrong. Please try again.';

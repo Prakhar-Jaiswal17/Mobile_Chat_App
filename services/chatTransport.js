@@ -12,7 +12,6 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -119,10 +118,10 @@ export async function sendWebhookMessage({ senderUid, recipientUid, senderUserna
 }
 
 export async function savePushToken(uid, token) {
-  await setDoc(doc(collection(db, 'users', uid, 'pushTokens')), { token, updatedAt: serverTimestamp() });
+  const tokenId = encodeURIComponent(token);
+  await setDoc(doc(db, 'users', uid, 'pushTokens', tokenId), { token, updatedAt: serverTimestamp() });
 }
 
 export async function removePushToken(uid, token) {
-  const snapshot = await getDocs(query(collection(db, 'users', uid, 'pushTokens'), where('token', '==', token)));
-  await Promise.all(snapshot.docs.map((item) => deleteDoc(item.ref)));
+  await deleteDoc(doc(db, 'users', uid, 'pushTokens', encodeURIComponent(token)));
 }

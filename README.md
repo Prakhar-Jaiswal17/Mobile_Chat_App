@@ -1,27 +1,46 @@
 # ChatApp
 
-A small Expo and React Native chat app with QR contacts and a simple real-time chat backend.
+An Expo messaging app with Firebase Authentication, Firestore chat and contacts, QR-based contact adding, and Expo push notifications.
 
-## Configure chat between devices
+## Firebase setup
 
-1. Install dependencies: `npm install`.
-2. Copy the example config: `cp .env.example .env`.
-3. Set `EXPO_PUBLIC_CHAT_SERVER_URL` to the computer or hosted server that both app installs can reach.
-4. Start the backend in one terminal with `npm run server`.
-5. Start Expo in another terminal with `npm start`. Restart Expo after changing `.env`.
-6. Create accounts with different usernames. One person scans the other’s profile QR from Contacts; the server then adds each person to the other’s contacts.
+1. In Firebase Console, enable **Authentication → Sign-in method → Email/Password**.
+2. Create a **Cloud Firestore** database in the same project as this app.
+3. Register a **Web app** in Firebase Console (**Project settings → General → Your apps → Add app → Web**). Copy its Firebase config values into the `EXPO_PUBLIC_FIREBASE_*` fields in your local `.env` file. The Firebase JS SDK needs the Web app's `appId`; `google-services.json` is the separate Android FCM configuration.
+4. Add those same six `EXPO_PUBLIC_FIREBASE_*` values to the **preview** and **production** environments in the Expo project's Environment variables page. These values identify the Firebase app and are not the service-account private key.
+5. Confirm that the Android Firebase app uses package `com.chatapp.messenger` and that its `google-services.json` is in the project root.
+6. Install the Firebase CLI and sign in:
 
-Choose a URL based on where the apps run:
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   ```
 
-- Web or iOS Simulator on the server computer: `http://localhost:3001`.
-- Android emulator: `http://10.0.2.2:3001`.
-- Physical phones on the same Wi-Fi: the computer’s LAN address, for example `http://192.168.1.25:3001`. Both phones and the computer must be on that network, and the computer’s firewall must allow port `3001`.
-- Users on different networks: deploy the backend to a public host and use its HTTPS URL. The app opens the matching WSS connection automatically. Use storage that survives server restarts because contact links and messages are saved under `backend/data/`.
+7. Deploy the included Firestore access rules and the push-notification function:
 
-The app sends messages to `POST /webhooks/messages`; the backend saves them and pushes them over WebSockets. It creates mutual contacts through `POST /webhooks/contacts` and restores them to users when they reconnect. Conversation history is available from `GET /conversations?userId=...&with=...`; live events use `/realtime?userId=...`.
+   ```bash
+   firebase deploy --only firestore:rules,functions
+   ```
 
-## Enable background push notifications
+   Cloud Functions deployment may require enabling billing for the Firebase project. The Functions runtime sends an Expo push notification when a new Firestore chat message is created.
 
-Push notifications use Expo Push Service. This app is already linked to its EAS project; the project ID is in `app.json`. Cloudflare credentials are not used. Add Android FCM V1 and iOS APNs credentials to the EAS project with `npx eas-cli credentials`, then build and install the native app with `npx eas-cli build --platform all`. Expo Go is not sufficient for remote push on Android; use an EAS development or production build. The app requests notification permission, registers its Expo push token with the backend, and opens the sender’s chat when a notification is tapped. If you fork this repo into a different EAS project, run `npx eas-cli project:init` and use that project’s ID instead.
+8. Build and install a new app build after Firebase is configured:
 
-This lightweight prototype identifies people by their QR username and does not authenticate accounts. Add account authentication before using the public server with real users. Group chat delivery is not connected yet.
+   ```bash
+   eas build --platform android --profile preview
+   ```
+
+Firebase Authentication stores sign-in credentials. Firestore stores profile records, unique username reservations, contacts, conversation messages, and device push tokens. The app uses the authenticated Firebase user ID as the account identity; usernames are only public handles. Firestore rules restrict profile, contact, conversation, and message access.
+
+## Local development
+
+```bash
+npm install
+npm start
+```
+
+The app connects directly to Firebase for authentication, contact sync, and live conversation updates. It no longer needs the local Node chat server for those features. The legacy `backend/` server remains for local prototype reference only.
+
+## Push notifications
+
+The app registers Expo push tokens in each signed-in user's Firestore profile. The deployed Cloud Function forwards incoming-message notifications through Expo Push Service. Android builds also require the FCM V1 service-account credential configured in EAS and the matching `google-services.json`. Keep `chatApp-Firebase.json` (the service-account private key) out of source control.

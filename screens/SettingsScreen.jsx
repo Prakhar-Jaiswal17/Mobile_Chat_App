@@ -44,7 +44,7 @@ function AccountRow({ title, detail, onPress, last = false }) {
   );
 }
 
-export default function SettingsScreen({ profile, preferences, themeMode, onToggle, onToggleTheme, onOpenProfile }) {
+export default function SettingsScreen({ profile, preferences, themeMode, onToggle, onToggleTheme, onOpenProfile, onSignOut }) {
   const colors = useTheme();
   const styles = makeStyles(colors);
   const [dialog, setDialog] = useState(null);
@@ -86,7 +86,8 @@ export default function SettingsScreen({ profile, preferences, themeMode, onTogg
       <Text style={styles.groupTitle}>ACCOUNT</Text>
       <View style={styles.settingsCard}>
         <AccountRow title="Privacy and safety" detail="Choose who can reach you" onPress={() => showInfo('Privacy and safety', 'Privacy controls will be available here.')} />
-        <AccountRow title="Blocked contacts" detail="Manage people you have blocked" onPress={() => showInfo('Blocked contacts', 'You have no blocked contacts.')} last />
+        <AccountRow title="Blocked contacts" detail="Manage people you have blocked" onPress={() => showInfo('Blocked contacts', 'You have no blocked contacts.')} />
+        <AccountRow title="Sign out" detail={`Signed in as ${profile.email}`} onPress={onSignOut} last />
       </View>
 
       <Text style={styles.groupTitle}>SUPPORT</Text>

@@ -19,11 +19,21 @@ export default function ProfileScreen({ profile, onChange, onBack }) {
   const styles = makeStyles(colors);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(profile);
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
   const initials = profile.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
-  const save = () => {
-    onChange({ ...draft, name: draft.name.trim() || profile.name, username: draft.username.replace(/^@/, '').trim() || profile.username });
-    setEditing(false);
+  const save = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onChange({ ...draft, name: draft.name.trim() || profile.name, username: draft.username.replace(/^@/, '').trim() || profile.username });
+      setEditing(false);
+    } catch (error) {
+      setSaveError(error.message || 'Your profile could not be saved.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const cancel = () => {
@@ -60,10 +70,11 @@ export default function ProfileScreen({ profile, onChange, onBack }) {
         ) : (
           <>
             <TouchableOpacity onPress={cancel} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Cancel</Text></TouchableOpacity>
-            <TouchableOpacity onPress={save} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Save changes</Text></TouchableOpacity>
+            <TouchableOpacity onPress={save} disabled={saving} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Save changes'}</Text></TouchableOpacity>
           </>
         )}
       </View>
+      {saveError ? <Text accessibilityRole="alert" style={styles.saveError}>{saveError}</Text> : null}
 
       <View style={styles.qrCard}>
         <Text style={styles.sectionLabel}>YOUR PERSONAL QR</Text>
@@ -97,7 +108,7 @@ export default function ProfileScreen({ profile, onChange, onBack }) {
       <View style={styles.detailsCard}>
         <DetailRow label="Email address" value={profile.email} last />
       </View>
-      <Text style={styles.helperText}>Your profile details are stored on this device for this demo.</Text>
+      <Text style={styles.helperText}>Your profile syncs securely with your account.</Text>
     </ScrollView>
   );
 }
@@ -163,4 +174,5 @@ const makeStyles = (colors) => StyleSheet.create({
   input: { flex: 1, color: colors.ink, fontSize: 12, paddingVertical: 3 },
   multilineInput: { minHeight: 48, textAlignVertical: 'top' },
   helperText: { textAlign: 'center', color: colors.mutedSoft, fontSize: 10, marginTop: 16, paddingHorizontal: 24 },
+  saveError: { color: '#C45C4A', fontSize: 12, textAlign: 'center', marginTop: 10, marginHorizontal: 28 },
 });
