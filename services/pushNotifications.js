@@ -14,7 +14,7 @@ if (Platform.OS !== 'web') {
   });
 }
 
-export async function registerForPushNotifications(username) {
+export async function registerForPushNotifications(userId) {
   if (Platform.OS === 'web') return null;
   const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
   if (!projectId) throw new Error('Set up this app as an EAS project to register push notifications.');
@@ -33,6 +33,6 @@ export async function registerForPushNotifications(username) {
   if (!permission.granted) return null;
 
   const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  await savePushToken(username.toLowerCase(), token);
+  await savePushToken(userId, token);
   return token;
 }
