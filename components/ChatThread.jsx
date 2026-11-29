@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Avatar from './Avatar';
 import { useTheme } from '../theme';
 
@@ -20,7 +20,17 @@ export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus
   const styles = makeStyles(colors);
   const [draft, setDraft] = useState('');
   const [sendError, setSendError] = useState('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const statusLabel = !realtimeEnabled ? 'Server not configured' : realtimeStatus === 'connected' ? 'Live chat' : 'Reconnecting…';
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const send = async () => {
     const message = draft.trim();
     if (!message) return;
@@ -34,7 +44,12 @@ export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={0}
+      enabled
+    >
       <View style={styles.header}>
         <IconButton onPress={onBack} accessibilityLabel="Back to messages"><Text style={styles.backArrow}>‹</Text></IconButton>
         <Avatar person={chat} size={42} online={chat.online} />
@@ -75,7 +90,7 @@ export default function ChatThread({ chat, onBack, onSendMessage, realtimeStatus
 
       <View>
         {sendError ? <Text accessibilityRole="alert" style={styles.sendError}>{sendError}</Text> : null}
-        <View style={styles.composerWrap}>
+        <View style={[styles.composerWrap, Platform.OS === 'android' && keyboardVisible && styles.composerWrapKeyboard]}>
           <TouchableOpacity style={styles.attachButton} accessibilityLabel="Attach a file"><Text style={styles.attachPlus}>＋</Text></TouchableOpacity>
           <View style={styles.composer}>
             <TextInput
@@ -122,11 +137,12 @@ const makeStyles = (colors) => StyleSheet.create({
   messageTimeMine: { color: 'rgba(255,255,255,0.65)' },
   readMark: { color: '#C6E0CE', fontSize: 10, fontWeight: '700' },
   senderName: { color: colors.green, fontSize: 10, fontWeight: '700', marginBottom: 3 },
-  composerWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 10 : 8, backgroundColor: colors.background, borderTopWidth: 1, borderColor: colors.line },
+  composerWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, flexShrink: 0, paddingHorizontal: 12, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 10 : 16, backgroundColor: colors.background, borderTopWidth: 1, borderColor: colors.line, elevation: 2, zIndex: 2 },
+  composerWrapKeyboard: { marginBottom: 37 },
   attachButton: { width: 38, height: 42, alignItems: 'center', justifyContent: 'center' },
   attachPlus: { fontSize: 29, color: colors.green, fontWeight: '300' },
-  composer: { flex: 1, minWidth: 0, minHeight: 46, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
-  composerInput: { flex: 1, minWidth: 0, minHeight: 44, color: colors.ink, fontSize: 14, lineHeight: 20, maxHeight: 112, paddingVertical: 10, textAlignVertical: 'center' },
+  composer: { flex: 1, minWidth: 0, minHeight: 50, borderWidth: 1, borderColor: colors.line, borderRadius: 15, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
+  composerInput: { flex: 1, minWidth: 0, minHeight: 48, color: colors.ink, fontSize: 14, lineHeight: 20, maxHeight: 112, paddingVertical: 10, textAlignVertical: 'center', includeFontPadding: false },
   emojiButton: { marginLeft: 5, padding: 2 },
   emoji: { fontSize: 20 },
   sendButton: { width: 46, height: 46, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.green },
