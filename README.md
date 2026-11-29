@@ -46,7 +46,7 @@ Group conversations are not connected to live message delivery yet. The Groups f
 
    `.firebaserc` points the Firebase CLI at the `chatapp-30759` project. Confirm that is the intended project before deploying.
 
-5. For Android, register the app in Firebase with package ID `com.chatapp.messenger` and keep its `google-services.json` at the project root. It is referenced by `app.json`.
+5. For Android, register the app in Firebase with package ID `com.chatapp.messenger`. Keep the downloaded `google-services.json` at the project root for local builds. It is ignored by Git. For EAS builds, upload it as a file environment variable named `GOOGLE_SERVICES_JSON` in each build environment.
 6. Add the six `EXPO_PUBLIC_FIREBASE_*` values to the Expo project's `preview` and `production` environment variable sets. They are read during EAS builds and updates.
 
 ## Run locally
@@ -93,7 +93,7 @@ If you choose to deploy the notification function, use the Firebase CLI from the
 npx firebase-tools deploy --only functions
 ```
 
-Android push delivery also needs valid FCM V1 credentials configured in EAS and the matching `google-services.json`. Keep the service-account private-key file (named `chatApp-Firebase.json` in this workspace) private and out of source control.
+Android push delivery also needs valid FCM V1 credentials configured in EAS and the matching `google-services.json`. Keep the service-account private-key file (named `chatApp-Firebase.json` in this workspace) private and out of source control. Firebase client API keys are included in client builds; restrict them in Google Cloud to the APIs and app identifiers this project needs.
 
 ## Project structure
 

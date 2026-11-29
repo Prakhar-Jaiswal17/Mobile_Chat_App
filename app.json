@@ -8,7 +8,6 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.chatapp.messenger",
-      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#3510B8"
